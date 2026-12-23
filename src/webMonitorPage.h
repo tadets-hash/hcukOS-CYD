@@ -17,7 +17,7 @@ static const char MONITOR_HTML[] PROGMEM = R"rawliteral(<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1117">
-<title>NerdMiner</title>
+<title>hcukOS Dashboard</title>
 <style>
 :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--txt:#e6edf3;--mut:#8b949e;--acc:#f7931a;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--grid:#21262d}
 @media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#fff;--line:#d0d7de;--txt:#1f2328;--mut:#59636e;--grid:#eaeef2}}
@@ -57,14 +57,17 @@ body.stale .card{opacity:.5;transition:opacity .3s}
 @media (max-width:420px){.t{display:none}}
 @media (max-width:700px){.hero{grid-template-columns:1fr}.val{font-size:19px}.chart{height:150px}}
 </style>
+<link rel="stylesheet" href="/hcukos.css">
+<style>body{background:var(--bg);color:var(--txt)}.card,.pill,a.btn{background:var(--card);border-color:var(--line)}header.hc h1{font-size:20px}</style>
 </head>
-<body>
+<body class="t0">
 <div class="wrap">
-<header>
-  <h1>&#9935; Nerd<b>Miner</b></h1>
+<header class="hc">
+  <span class="logo">&#8383;</span><h1>hcuk<b>OS</b></h1>
+  <span class="badge" id="board">ESP32</span><span class="badge" id="pb" hidden></span>
   <span id="st" class="pill"><span class="dot"></span><span id="stt" data-i="connecting">Connecting&hellip;</span></span>
   <span class="sp"></span>
-  <a class="btn" href="/settings" id="setb" title="Settings">&#9881;<span class="t"> <span data-i="settings">Settings</span></span></a>
+  <nav><a href="/" class="on">Dashboard</a><a href="/settings" id="setb" title="Settings">&#9881;<span class="t"> <span data-i="settings">Settings</span></span></a></nav>
 </header>
 <div id="off" data-i="off">Miner unreachable &mdash; retrying&hellip;</div>
 
@@ -85,7 +88,7 @@ body.stale .card{opacity:.5;transition:opacity .3s}
   <div class="card"><div class="lbl" data-i="s32">32-bit shares</div><div class="val ok" id="s32">&ndash;</div><div class="sub"><span class="ok" data-i="accepted">accepted</span> &middot; <span class="bad" id="s32r">&ndash;</span></div></div>
   <div class="card"><div class="lbl" data-i="best">Best difficulty</div><div class="val" id="bd">&ndash;</div><div class="sub" data-i="alltime">all time</div></div>
   <div class="card"><div class="lbl" data-i="blocks">Blocks found</div><div class="val" id="blk">&ndash;</div><div class="sub">&#127920; <span data-i="oneday">maybe one day</span></div></div>
-  <div class="card"><div class="lbl" data-i="pshares">Pool shares (low diff)</div><div class="val" id="acc">&ndash;</div><div class="sub"><span data-i="accepted">accepted</span> &middot; <span id="rej">&ndash;</span></div></div>
+  <div class="card"><div class="lbl" data-i="pshares">Pool shares (low diff)</div><div class="val" id="acc">&ndash;</div><div class="sub"><span data-i="accepted">accepted</span> &middot; <span id="rej">&ndash;</span> &middot; <span id="rpct">&ndash;</span> reject</div></div>
   <div class="card"><div class="lbl" data-i="mtime">Mining time</div><div class="val" id="mt">&ndash;</div><div class="sub"><span data-i="templates">templates</span>: <span id="tpl">&ndash;</span></div></div>
 </div>
 
@@ -97,7 +100,7 @@ body.stale .card{opacity:.5;transition:opacity .3s}
   <div class="card"><div class="lbl" data-i="pool">Pool</div><div class="val s" id="pool">&ndash;</div><div class="sub" id="pinfo">&ndash;</div></div>
 </div>
 
-<footer><span id="ver">NerdMiner</span> &middot; <span data-i="up">up</span> <span id="up">&ndash;</span> &middot; <span data-i="heap">free heap</span> <span id="heap">&ndash;</span> &middot; <span data-i="updated">updated</span> <span id="ts">&ndash;</span></footer>
+<footer class="hc"><span id="ver">hcukOS</span> &middot; <span data-i="up">up</span> <span id="up">&ndash;</span> &middot; <span data-i="heap">free heap</span> <span id="heap">&ndash;</span> &middot; <span data-i="updated">updated</span> <span id="ts">&ndash;</span><br>Built on NerdMiner-Modded by HenrysCat &amp; NerdMiner_v2 by BitMaker-hub &middot; Designed, directed, and hardware-tested by @HashChaserUK &middot; Built with Grok Bot</footer>
 </div>
 <script>
 (function(){
@@ -167,7 +170,11 @@ function update(j){
   var q=w.rssi>=-55?4:w.rssi>=-65?3:w.rssi>=-75?2:w.rssi<0?1:0,bars=$('sig').children;for(var i=0;i<4;i++)bars[i].className=i<q?'on':'';
   var po=j.pool||{};set('pool',po.address||'–');
   set('pinfo',(po.backup?t('backup')+' · ':'')+t('port')+' '+(po.port||'–')+' · '+t('diff')+' '+(po.difficulty!=null?diff(po.difficulty):'–'));
-  set('ver','NerdMiner '+(j.version||''));set('up',dur(j.uptime_s));set('heap',j.free_heap?Math.round(j.free_heap/1024)+' KB':'–');
+  set('ver','hcukOS '+(j.hcukos||'')+' (base NerdMiner '+(j.version||'')+')');
+  if(j.board)set('board',j.board);
+  document.body.className='t'+(j.theme|0);
+  var pb=$('pb');pb.hidden=false;pb.textContent=po.backup?'BACKUP POOL':(po.subscribed?'PRIMARY POOL':'POOL OFFLINE');
+  var ta=(j.shares_accepted||0)+(j.shares_rejected||0);set('rpct',(j.reject_pct!=null?j.reject_pct:(ta?Math.round(1000*j.shares_rejected/ta)/10:0))+' %');set('up',dur(j.uptime_s));set('heap',j.free_heap?Math.round(j.free_heap/1024)+' KB':'–');
   set('ts',new Date().toLocaleTimeString(LANG==='en'?'en-GB':LANG));
   live.push(j.hashrate_khs||0);if(live.length>40)live.shift();
 }

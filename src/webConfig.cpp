@@ -3,6 +3,9 @@
 #include <WebServer.h>
 #include <ArduinoJson.h>
 #include <esp_timer.h>
+#include <Update.h>
+#include <Preferences.h>
+#include "hcukosCyd.h"
 #include "webConfig.h"
 #include "version.h"
 #include "wManager.h"
@@ -107,28 +110,31 @@ static void handleRoot()
   };
   page += F("<!DOCTYPE html><html><head><meta charset='utf-8'>"
              "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-             "<title>NerdMiner Settings</title>"
-             "<style>body{font-family:sans-serif;max-width:480px;margin:2em auto;padding:0 1em}"
-             "label{display:block;margin-top:1em;font-weight:bold}"
-             "input[type=text],input[type=number],input[type=password],select{width:100%;padding:.4em;box-sizing:border-box}"
-             "input[type=submit]{margin-top:1.5em;padding:.6em 1.2em}</style></head><body>"
-             "<h2>NerdMiner Settings</h2>");
+             "<title>hcukOS Settings</title><link rel='stylesheet' href='/hcukos.css'></head>");
+  page += hcukHeader("settings", Settings.WebTheme);
+  page += F("<main class='card form'>");
   if (Settings.WebPassword == DEFAULT_WEBPASSWORD)
     page += F("<p style='background:#fff3cd;color:#664d03;padding:.6em;border-radius:4px'>"
-              "This page still uses the default password, the same on every NerdMiner: "
+              "This page still uses the default password, the same on every device: "
               "set your own at the bottom of the page.</p>");
   page += F("<form method='POST' action='/save'>");
 
+  page += F("<h3>Primary pool</h3>");
   page += "<label>Pool URL</label><input type='text' name='pool' value='" + htmlEscape(Settings.PoolAddress) + "'>";
   page += "<label>Pool Port</label><input type='number' name='port' value='" + String(Settings.PoolPort) + "'>";
   page += "<label>Pool Password (optional)</label><input type='text' name='poolpass' value='" + htmlEscape(String(Settings.PoolPassword)) + "'>";
-  page += "<label>BTC Address</label><input type='text' name='wallet' value='" + htmlEscape(String(Settings.BtcWallet)) + "'>";
+  page += "<label>BTC address / worker</label><input type='text' name='wallet' value='" + htmlEscape(String(Settings.BtcWallet)) + "'>";
+  page += F("<h3>Backup pool</h3>");
   page += "<label>Backup pool URL (optional)</label><input type='text' name='bpool' value='" + htmlEscape(Settings.BackupPoolAddress) + "'>";
   page += "<label>Backup pool port</label><input type='number' name='bport' value='" + String(Settings.BackupPoolPort) + "'>";
   page += "<label>Backup pool password (optional)</label><input type='text' name='bpoolpass' value='" + htmlEscape(String(Settings.BackupPoolPassword)) + "'>";
-  page += "<small>Mined with the same BTC address after " + String(POOL_FAILOVER_TRIES) +
+  page += "<label>Backup BTC address / worker (optional, empty = same as primary)</label><input type='text' name='bwallet' maxlength='79' value='" + htmlEscape(String(Settings.BackupWallet)) + "'>";
+  page += "<label>Primary pool recheck while on the backup (minutes)</label><input type='number' name='failback' min='1' max='1440' value='" + String(Settings.FailbackMin) + "'>";
+  page += "<label>Suggested pool difficulty (mining.suggest_difficulty on connect)</label><input type='number' name='sugdiff' min='0.00001' max='1000000' step='any' value='" + String(Settings.SuggestDiff, 5) + "'>";
+  page += F("<small>Default 0.001: the HashChaserUK pool (Schedar) honours a NerdMiner suggestion of 0.001 or more as its start difficulty; the pool's own mining.set_difficulty always wins afterwards.</small>");
+  page += "<small>Switches to the backup after " + String(POOL_FAILOVER_TRIES) +
           " failed attempts in a row on the pool above; back to that pool once it answers again (checked every " +
-          String(POOL_FAILBACK_ms / 60000) + " minutes). Now mining on the " + (onBackupPool() ? "<b>backup</b>" : "main") + " pool.</small>";
+          String(Settings.FailbackMin) + " minutes). Now mining on the " + (onBackupPool() ? "<b>backup</b>" : "main") + " pool.</small>";
 #ifdef AUTO_DST_EU
   page += "<label>Timezone: UTC offset in WINTER (France/Belgium/Switzerland: 1). Summer time is added automatically.</label><input type='number' name='tz' value='" + String(Settings.Timezone) + "'>";
 #else
@@ -143,6 +149,26 @@ static void handleRoot()
     page += ">" + String(kCurrencies[i].label) + "</option>";
   }
   page += "</select>";
+  page += F("<h3>Appearance</h3><label>Web UI theme</label><select name='theme'>");
+  {
+    static const char *const kThemes[] = {"Dark Navy (default)", "Cyber", "Clean"};
+    for (int i = 0; i < 3; i++)
+      page += "<option value='" + String(i) + "'" + (Settings.WebTheme == i ? " selected" : "") + ">" + kThemes[i] + "</option>";
+  }
+  page += F("</select>");
+#if defined(ESP32_2432S028R) || defined(ESP32_2432S028_2USB)
+  {
+    static const char *const kAccents[] = {"hcukOS Orange / Navy", "Ice / Violet", "Mint / Azure", "Amber / Rose", "Magenta / Indigo", "Lime / Teal"};
+    const int acc = hcukTftAccent();
+    page += F("<label>2.8&quot; TFT accent colour</label><select name='tftaccent'>");
+    for (int i = 0; i < 6; i++)
+      page += "<option value='" + String(i) + "'" + (acc == i ? " selected" : "") + ">" + kAccents[i] + "</option>";
+    page += F("</select><small>Also cycles by tapping the hcukOS name at the top-left of the screen.</small>");
+  }
+#endif
+#ifdef NO_DISPLAY
+  page += F("<p class='note'>Headless board: display-only settings (brightness, screen timeout, night dim, flip, invert colours) do not apply and are hidden.</p>");
+#endif
   page += "<label><input type='checkbox' name='savestats' " + String(Settings.saveStats ? "checked" : "") + "> Save mining statistics to flash</label>";
 #if defined(ESP32_2432S028R) || defined(ESP32_2432S028_2USB)
   page += "<label><input type='checkbox' name='invert' " + String(Settings.invertColors ? "checked" : "") + "> Invert display colors</label>";
@@ -241,13 +267,15 @@ static void handleRoot()
 #else
   page += F("<p><small>Settings apply straight away, no restart.</small></p>");
 #endif
-  page += F("</form><p><small><a href='/'>Live monitor</a> (no login needed) &middot; status as JSON: <a href='/api/status'>/api/status</a></small></p>");
+  page += F("</form></main>");
+  page += hcukToolsHtml();
+  page += hcukFooter();
 #ifdef HAS_BACKLIGHT_CONTROL
   page += F("<script>var f=document.forms[0],c=f.city,a=f.lat,o=f.lon;"
             "c.onchange=function(){if(c.value){var p=c.value.split(',');a.value=p[0];o.value=p[1]}};"
             "a.oninput=o.oninput=function(){c.value=''};</script>");
 #endif
-  page += F("</body></html>");
+  page += F("</html>"); // hcukOS: hcukFooter() already closed </body>
   flush();
   webCfgServer.sendContent(""); // ends the chunked response
 }
@@ -311,6 +339,22 @@ static void handleSave()
     next.BackupPoolPort = constrain(webCfgServer.arg("bport").toInt(), 0, 65535);
   if (webCfgServer.hasArg("bpoolpass"))
     strlcpy(next.BackupPoolPassword, webCfgServer.arg("bpoolpass").c_str(), sizeof(next.BackupPoolPassword));
+  if (webCfgServer.hasArg("bwallet"))
+  {
+    String w = webCfgServer.arg("bwallet");
+    w.trim();
+    strlcpy(next.BackupWallet, w.c_str(), sizeof(next.BackupWallet));
+  }
+  if (webCfgServer.hasArg("failback"))
+    next.FailbackMin = constrain(webCfgServer.arg("failback").toInt(), 1, 1440);
+  if (webCfgServer.hasArg("sugdiff"))
+  {
+    const double d = webCfgServer.arg("sugdiff").toDouble();
+    if (d >= 0.00001 && d <= 1000000.0)
+      next.SuggestDiff = d;
+  }
+  if (webCfgServer.hasArg("theme"))
+    next.WebTheme = constrain(webCfgServer.arg("theme").toInt(), 0, 2);
 #ifndef NO_MQTT
   next.MqttEnabled = webCfgServer.hasArg("mqtt");
   if (webCfgServer.hasArg("mqport"))
@@ -382,6 +426,10 @@ static void handleSave()
 #endif
 
   saveSettingsToFlash(&next);
+#if defined(ESP32_2432S028R) || defined(ESP32_2432S028_2USB)
+  if (webCfgServer.hasArg("tftaccent"))
+    hcukSetTftAccent(constrain(webCfgServer.arg("tftaccent").toInt(), 0, 5));
+#endif
 
   const bool restart = next.invertColors != before.invertColors || next.flipDisplay != before.flipDisplay;
   if (!restart)
@@ -391,7 +439,9 @@ static void handleSave()
                              strcmp(next.PoolPassword, before.PoolPassword) != 0;
     const bool backupChanged = next.BackupPoolAddress != before.BackupPoolAddress ||
                                next.BackupPoolPort != before.BackupPoolPort ||
-                               strcmp(next.BackupPoolPassword, before.BackupPoolPassword) != 0;
+                               strcmp(next.BackupPoolPassword, before.BackupPoolPassword) != 0 ||
+                               strcmp(next.BackupWallet, before.BackupWallet) != 0 ||
+                               next.SuggestDiff != before.SuggestDiff;
     if (poolChanged || backupChanged)
       requestPoolChange(next); // stratum task reconnects if the pool in use changed
     const bool passChanged = next.WebPassword != before.WebPassword;
@@ -412,6 +462,8 @@ static void handleSave()
       requestCurrencyChange(currencyFor(next.Currency).code); // monitor task
     Settings.Timezone = next.Timezone; // monitor task moves the clock
     Settings.saveStats = next.saveStats;
+    Settings.WebTheme = next.WebTheme;
+    Settings.FailbackMin = next.FailbackMin; // read by the stratum task (plain int)
 #ifdef HAS_BACKLIGHT_CONTROL
     // backlightTick() on the monitor task sets the backlight from these
     // within a second.
@@ -517,6 +569,28 @@ void fillMinerStatusJson(JsonDocument &doc)
   wifi["rssi"] = WiFi.RSSI();
   wifi["ip"] = WiFi.localIP().toString();
   doc["free_heap"] = ESP.getFreeHeap();
+  // hcukOS additions
+  doc["hcukos"] = HCUKOS_CYD_VERSION;
+  doc["board"] = HCUKOS_BOARD_NAME;
+  doc["board_id"] = HCUKOS_BOARD_ID;
+  doc["theme"] = Settings.WebTheme;
+#ifdef NO_DISPLAY
+  doc["headless"] = true;
+#else
+  doc["headless"] = false;
+#endif
+  {
+    const uint32_t tot = m.accepted + m.rejected;
+    doc["reject_pct"] = tot ? round(1000.0 * m.rejected / tot) / 10.0 : 0.0;
+  }
+  doc["backup_configured"] = false;
+  {
+    TSettings ps;
+    readPoolSettings(ps);
+    doc["backup_configured"] = !ps.BackupPoolAddress.isEmpty() && ps.BackupPoolPort > 0;
+    doc["failback_min"] = ps.FailbackMin;
+  }
+  doc["min_free_heap"] = ESP.getMinFreeHeap();
 
   // Cached values only: nothing here may start an HTTPS fetch or an NTP
   // request (those run on the monitor task and pause the miner).
@@ -549,7 +623,7 @@ void fillMinerStatusJson(JsonDocument &doc)
 static void handleStatus()
 {
   noteWebMonitorPoll(); // the live monitor (or a script) is watching
-  DynamicJsonDocument doc(1536);
+  DynamicJsonDocument doc(2560);
   fillMinerStatusJson(doc);
   String out;
   serializeJson(doc, out);
@@ -637,6 +711,7 @@ void setup_webConfig(void)
   webCfgServer.on("/api/history", HTTP_GET, handleHistory);
   // Browsers ask for it on every visit; without this it fell to onNotFound,
   // which redirected to "/" and sent the whole 11 KB page again.
+  hcukRegisterRoutes(webCfgServer);
   webCfgServer.on("/favicon.ico", HTTP_GET, []() { webCfgServer.send(204); });
   webCfgServer.onNotFound([]()
   {

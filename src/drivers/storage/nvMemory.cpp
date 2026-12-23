@@ -58,6 +58,10 @@ bool nvMemory::saveConfig(TSettings* Settings)
         json[JSON_SPIFFS_KEY_BACKUPPOOLURL] = Settings->BackupPoolAddress;
         json[JSON_SPIFFS_KEY_BACKUPPOOLPORT] = Settings->BackupPoolPort;
         json[JSON_SPIFFS_KEY_BACKUPPOOLPASS] = Settings->BackupPoolPassword;
+        json[JSON_SPIFFS_KEY_BACKUPWALLET] = Settings->BackupWallet;
+        json[JSON_SPIFFS_KEY_SUGGESTDIFF] = Settings->SuggestDiff;
+        json[JSON_SPIFFS_KEY_WEBTHEME] = Settings->WebTheme;
+        json[JSON_SPIFFS_KEY_FAILBACKMIN] = Settings->FailbackMin;
         json[JSON_SPIFFS_KEY_WEBPASSWORD] = Settings->WebPassword;
         json[JSON_SPIFFS_KEY_MQTTENABLED] = Settings->MqttEnabled;
         json[JSON_SPIFFS_KEY_MQTTHOST] = Settings->MqttHost;
@@ -170,6 +174,14 @@ bool nvMemory::loadConfig(TSettings* Settings)
                     Settings->BackupPoolAddress = json[JSON_SPIFFS_KEY_BACKUPPOOLURL] | Settings->BackupPoolAddress;
                     Settings->BackupPoolPort = json[JSON_SPIFFS_KEY_BACKUPPOOLPORT] | Settings->BackupPoolPort;
                     strlcpy(Settings->BackupPoolPassword, json[JSON_SPIFFS_KEY_BACKUPPOOLPASS] | Settings->BackupPoolPassword, sizeof(Settings->BackupPoolPassword));
+                    if (const char *v = json[JSON_SPIFFS_KEY_BACKUPWALLET].as<const char *>())
+                        strlcpy(Settings->BackupWallet, v, sizeof(Settings->BackupWallet));
+                    if (json.containsKey(JSON_SPIFFS_KEY_SUGGESTDIFF)) {
+                        double d = json[JSON_SPIFFS_KEY_SUGGESTDIFF].as<double>();
+                        Settings->SuggestDiff = (d >= 0.00001 && d <= 1000000.0) ? d : DEFAULT_SUGGESTDIFF;
+                    }
+                    Settings->WebTheme = constrain(json[JSON_SPIFFS_KEY_WEBTHEME] | DEFAULT_WEBTHEME, 0, 2);
+                    Settings->FailbackMin = constrain(json[JSON_SPIFFS_KEY_FAILBACKMIN] | DEFAULT_FAILBACKMIN, 1, 1440);
                     Settings->WebPassword = json[JSON_SPIFFS_KEY_WEBPASSWORD] | DEFAULT_WEBPASSWORD;
                     if (Settings->WebPassword.isEmpty())
                         Settings->WebPassword = DEFAULT_WEBPASSWORD;

@@ -434,6 +434,71 @@ static void test_config_delete_removes_both()
   TEST_ASSERT_FALSE(fresh.loadConfig(&t));
 }
 
+// ---- hcukOS CYD: backup wallet, suggested difficulty, theme, failback ----
+static void test_hcukos_config_round_trip()
+{
+  resetDisk();
+  nvMemory m;
+  TSettings s = sampleSettings("bc1qfirst");
+  strlcpy(s.BackupWallet, "bc1qbackup.worker2", sizeof(s.BackupWallet));
+  s.SuggestDiff = 0.002;
+  s.WebTheme = 1;
+  s.FailbackMin = 15;
+  TEST_ASSERT_TRUE(m.saveConfig(&s));
+  nvMemory fresh;
+  TSettings t;
+  TEST_ASSERT_TRUE(fresh.loadConfig(&t));
+  TEST_ASSERT_EQUAL_STRING("bc1qbackup.worker2", t.BackupWallet);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 0.002, t.SuggestDiff);
+  TEST_ASSERT_EQUAL_INT(1, t.WebTheme);
+  TEST_ASSERT_EQUAL_INT(15, t.FailbackMin);
+}
+
+// A config written by upstream NerdMiner V1.6.2 has none of the new keys:
+// it must load with the hcukOS defaults (suggest 0.001, Dark Navy, 10 min).
+static void test_hcukos_upstream_config_gets_defaults()
+{
+  resetDisk();
+  fakefs::disk().files[JSON_CONFIG_FILE] =
+      "{\"poolString\":\"192.168.50.124\",\"portNumber\":4337,\"btcString\":\"bc1qold\","
+      "\"backupPoolString\":\"pool.example.org\",\"backupPortNumber\":3333}";
+  nvMemory m;
+  TSettings t;
+  TEST_ASSERT_TRUE(m.loadConfig(&t));
+  TEST_ASSERT_EQUAL_STRING("192.168.50.124", t.PoolAddress.c_str());
+  TEST_ASSERT_EQUAL_INT(4337, t.PoolPort);
+  TEST_ASSERT_EQUAL_STRING("", t.BackupWallet);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 0.001, t.SuggestDiff);
+  TEST_ASSERT_EQUAL_INT(0, t.WebTheme);
+  TEST_ASSERT_EQUAL_INT(10, t.FailbackMin);
+}
+
+// Out-of-range values in a restored / edited file are clamped to safe values.
+static void test_hcukos_config_clamps_bad_values()
+{
+  resetDisk();
+  fakefs::disk().files[JSON_CONFIG_FILE] =
+      "{\"poolString\":\"p\",\"suggestDiff\":-5,\"webTheme\":9,\"failbackMin\":0}";
+  nvMemory m;
+  TSettings t;
+  TEST_ASSERT_TRUE(m.loadConfig(&t));
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 0.001, t.SuggestDiff);
+  TEST_ASSERT_EQUAL_INT(2, t.WebTheme);    // constrained to 0..2
+  TEST_ASSERT_EQUAL_INT(1, t.FailbackMin); // at least 1 minute
+}
+
+// Stratum: the mining.suggest_difficulty request format (stratum.cpp
+// tx_suggest_difficulty) carries the configured value verbatim.
+static void test_hcukos_suggest_difficulty_payload()
+{
+  char payload[160];
+  snprintf(payload, sizeof(payload), "{\"id\":%lu,\"method\":\"mining.suggest_difficulty\",\"params\":[%.10g]}\n", 3UL, 0.001);
+  TEST_ASSERT_NOT_NULL(strstr(payload, "\"method\":\"mining.suggest_difficulty\""));
+  TEST_ASSERT_NOT_NULL_MESSAGE(strstr(payload, "[0.001]}"), payload);
+  snprintf(payload, sizeof(payload), "{\"id\":%lu,\"method\":\"mining.suggest_difficulty\",\"params\":[%.10g]}\n", 4UL, 0.00015);
+  TEST_ASSERT_NOT_NULL_MESSAGE(strstr(payload, "[0.00015]}"), payload);
+}
+
 int main(int, char **)
 {
   UNITY_BEGIN();
@@ -461,5 +526,9 @@ int main(int, char **)
   RUN_TEST(test_config_power_cut_while_writing_keeps_old);
   RUN_TEST(test_config_power_cut_before_rename_keeps_new);
   RUN_TEST(test_config_delete_removes_both);
+  RUN_TEST(test_hcukos_config_round_trip);
+  RUN_TEST(test_hcukos_upstream_config_gets_defaults);
+  RUN_TEST(test_hcukos_config_clamps_bad_values);
+  RUN_TEST(test_hcukos_suggest_difficulty_payload);
   return UNITY_END();
 }

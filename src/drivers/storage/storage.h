@@ -88,6 +88,15 @@
 #define JSON_SPIFFS_KEY_MQTTPASS	"mqttPass"
 #define JSON_SPIFFS_KEY_MQTTTOPIC	"mqttTopic"
 
+// hcukOS CYD additions
+#define JSON_SPIFFS_KEY_BACKUPWALLET	"backupBtcString"
+#define JSON_SPIFFS_KEY_SUGGESTDIFF	"suggestDiff"
+#define JSON_SPIFFS_KEY_WEBTHEME	"webTheme"
+#define JSON_SPIFFS_KEY_FAILBACKMIN	"failbackMin"
+#define DEFAULT_SUGGESTDIFF	0.001	// Schedar / hcuk-umbrel-pool honours >= 0.001 for NerdMiner-class devices
+#define DEFAULT_WEBTHEME	0	// 0 Dark Navy, 1 Cyber, 2 Clean
+#define DEFAULT_FAILBACKMIN	10	// minutes on the backup between main-pool rechecks
+
 // settings
 struct TSettings
 {
@@ -101,6 +110,12 @@ struct TSettings
 	String BackupPoolAddress{ "" };
 	int BackupPoolPort{ DEFAULT_POOLPORT };
 	char BackupPoolPassword[80]{ DEFAULT_POOLPASS };
+	// hcukOS: wallet/worker for the backup pool; empty = same as BtcWallet
+	char BackupWallet[80]{ "" };
+	// hcukOS: mining.suggest_difficulty sent on connect (local share threshold until the pool sets one)
+	double SuggestDiff{ DEFAULT_SUGGESTDIFF };
+	int WebTheme{ DEFAULT_WEBTHEME };	// hcukOS web UI theme
+	int FailbackMin{ DEFAULT_FAILBACKMIN };	// hcukOS: primary recheck interval while on the backup
 	int Timezone{ DEFAULT_TIMEZONE };
 	bool saveStats{ DEFAULT_SAVESTATS };
 	bool invertColors{ DEFAULT_INVERTCOLORS };

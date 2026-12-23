@@ -222,6 +222,10 @@ static void copyPoolSettings(TSettings &to, const TSettings &from)
   to.BackupPoolPort = from.BackupPoolPort;
   memcpy(to.BackupPoolPassword, from.BackupPoolPassword, sizeof(to.BackupPoolPassword));
   to.BackupPoolPassword[sizeof(to.BackupPoolPassword) - 1] = 0;
+  memcpy(to.BackupWallet, from.BackupWallet, sizeof(to.BackupWallet));
+  to.BackupWallet[sizeof(to.BackupWallet) - 1] = 0;
+  to.SuggestDiff = from.SuggestDiff;
+  to.FailbackMin = from.FailbackMin;
 }
 
 // Backup pool (see mining.h). Only the stratum task changes these.
@@ -252,6 +256,20 @@ int activePoolPort(void)
 static const char *activePoolPassword(void)
 {
   return s_onBackup ? Settings.BackupPoolPassword : Settings.PoolPassword;
+}
+
+// hcukOS: the backup pool can have its own wallet/worker; empty = the main one.
+static const char *activePoolWallet(void)
+{
+  return (s_onBackup && Settings.BackupWallet[0]) ? Settings.BackupWallet : Settings.BtcWallet;
+}
+
+// hcukOS: configured mining.suggest_difficulty (falls back to the upstream default).
+static double configuredSuggestDiff(void)
+{
+  std::lock_guard<std::mutex> lock(g_settingsMutex);
+  const double d = (s_poolChangePending ? s_poolChange : Settings).SuggestDiff;
+  return d > 0 ? d : DEFAULT_DIFFICULTY;
 }
 
 // While on the backup: does the main pool take a connection again? Blocks
@@ -352,10 +370,12 @@ static bool takePoolChange(void)
   const TSettings &n = s_poolChange;
   const bool mainChanged = n.PoolAddress != Settings.PoolAddress || n.PoolPort != Settings.PoolPort ||
                            strcmp(n.BtcWallet, Settings.BtcWallet) != 0 ||
-                           strcmp(n.PoolPassword, Settings.PoolPassword) != 0;
+                           strcmp(n.PoolPassword, Settings.PoolPassword) != 0 ||
+                           n.SuggestDiff != Settings.SuggestDiff; // hcukOS: re-suggest on reconnect
   const bool backupChanged = n.BackupPoolAddress != Settings.BackupPoolAddress ||
                              n.BackupPoolPort != Settings.BackupPoolPort ||
-                             strcmp(n.BackupPoolPassword, Settings.BackupPoolPassword) != 0;
+                             strcmp(n.BackupPoolPassword, Settings.BackupPoolPassword) != 0 ||
+                             strcmp(n.BackupWallet, Settings.BackupWallet) != 0;
   copyPoolSettings(Settings, s_poolChange);
   s_poolChangePending = false;
   if (!mainChanged && !(s_onBackup && backupChanged))
@@ -591,7 +611,7 @@ void runStratumWorker(void *name) {
 #endif
 
   // connect to pool  
-  double currentPoolDifficulty = DEFAULT_DIFFICULTY;
+  double currentPoolDifficulty = configuredSuggestDiff(); // hcukOS: configurable suggested difficulty
   uint32_t nonce_pool = 0;
   uint32_t job_pool = 0xFFFFFFFF;
   uint32_t last_job_time = millis();
@@ -605,7 +625,7 @@ void runStratumWorker(void *name) {
     #if defined(PIPELINED_ASM_MINING) && defined(CONFIG_IDF_TARGET_ESP32)
     s_pl_ctx.run = 0; // don't finish the old job's chunk
     #endif
-    currentPoolDifficulty = DEFAULT_DIFFICULTY;
+    currentPoolDifficulty = configuredSuggestDiff();
     s_poolDifficulty = currentPoolDifficulty;
     serverIP = IPAddress(1, 1, 1, 1);
     poolSettingsChanged(); // monitor: pool stats URL and data
@@ -686,7 +706,7 @@ void runStratumWorker(void *name) {
         continue;
       }
 
-      strlcpy(mWorker.wName, Settings.BtcWallet, sizeof(mWorker.wName));
+      strlcpy(mWorker.wName, activePoolWallet(), sizeof(mWorker.wName));
       strlcpy(mWorker.wPass, activePoolPassword(), sizeof(mWorker.wPass));
       // STEP 2: Pool authorize work (Block Info)
       s_authorized = -1;
@@ -726,7 +746,8 @@ void runStratumWorker(void *name) {
     }
 
     // On the backup: go back to the main pool once it answers again.
-    if (s_onBackup && millis() - s_backupSince >= POOL_FAILBACK_ms)
+    const uint32_t failbackMs = (Settings.FailbackMin >= 1 ? (uint32_t)Settings.FailbackMin : 10) * 60UL * 1000UL; // hcukOS
+    if (s_onBackup && millis() - s_backupSince >= failbackMs)
     {
       s_backupSince = millis();
       if (mainPoolAnswers())

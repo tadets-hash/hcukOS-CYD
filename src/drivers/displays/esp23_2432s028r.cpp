@@ -32,6 +32,7 @@
 #include "drivers/storage/storage.h"
 #include "currency.h"
 #include "rgbLed.h"
+#include "hcukosCyd.h"
 
 #define WIDTH 130
 #define HEIGHT 170
@@ -71,7 +72,9 @@ struct Accent
   uint16_t alt;  // cool end of gradients
 };
 
+// hcukOS: index 0 is the hcukOS Bitcoin-orange accent on the dark navy ground.
 static const Accent ACCENTS[] = {
+    {RGB565(247, 147, 26), RGB565(255, 200, 87)}, // hcukOS orange / gold
     {RGB565(34, 225, 255), RGB565(140, 92, 255)}, // ice / violet
     {RGB565(61, 255, 176), RGB565(38, 148, 255)}, // mint / azure
     {RGB565(255, 176, 40), RGB565(255, 72, 112)}, // amber / rose
@@ -413,10 +416,10 @@ static void drawHeader(const HdrV &h)
     return;
 
   // wordmark
-  int wn = textW("NERD", 14);
-  text(wgt, "NERD", 2, 5, 14, C_TEXT, C_BG);
-  text(wgt, "MINER", 2 + wn + 1, 5, 14, cAcc, C_BG);
-  int wm = 2 + wn + 1 + textW("MINER", 14);
+  int wn = textW("hcuk", 14);
+  text(wgt, "hcuk", 2, 5, 14, C_TEXT, C_BG);
+  text(wgt, "OS", 2 + wn + 1, 5, 14, cAcc, C_BG);
+  int wm = 2 + wn + 1 + textW("OS", 14);
 
   // state chip
   const char *label = "SETUP";
@@ -770,11 +773,11 @@ static void paintLoading(TFT_eSPI &d)
     d.drawArc(cx, cy, r, ri, a0, a0 + 11, c, C_BG, true);
   }
   text(d, "#", cx, cy - 27, 54, C_TEXT, C_BG, Align::TopCenter);
-  int wn = textW("NERD", 30), wm = textW("MINER", 30);
+  int wn = textW("hcuk", 30), wm = textW("OS", 30);
   int x0 = cx - (wn + wm + 2) / 2;
-  text(d, "NERD", x0, 152, 30, C_TEXT, C_BG);
-  text(d, "MINER", x0 + wn + 2, 152, 30, cAcc, C_BG);
-  text(d, CURRENT_VERSION, cx, 196, 12, C_DIM, C_BG, Align::TopCenter);
+  text(d, "hcuk", x0, 152, 30, C_TEXT, C_BG);
+  text(d, "OS", x0 + wn + 2, 152, 30, cAcc, C_BG);
+  text(d, "hcukOS " HCUKOS_CYD_VERSION, cx, 196, 12, C_DIM, C_BG, Align::TopCenter);
   text(d, "STARTING UP", cx, 216, 9, C_DIM, C_BG, Align::TopCenter);
 }
 
@@ -1262,6 +1265,18 @@ void esp32_2432S028R_DoLedStuff(unsigned long frame)
     int s = currentDisplayDriver->current_cyclic_screen;
     ensureChrome(s);
     repaintCached(s);
+  }
+  if (g_hcukAccentDirty) // hcukOS: accent chosen on the web settings page
+  {
+    g_hcukAccentDirty = false;
+    Preferences p;
+    if (p.begin(UI_PREFS_NS, true))
+    {
+      const int a = p.getUChar("accent", accentIdx) % ACCENT_COUNT;
+      p.end();
+      if (a != accentIdx)
+        setAccent(a);
+    }
   }
   if (uiLive)
     saveUiPrefs();
