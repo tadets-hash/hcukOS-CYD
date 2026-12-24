@@ -8,6 +8,7 @@
 #include "ShaTests/nerdSHA256plus.h"
 #include "stratum.h"
 #include "mining.h"
+#include "hcukosCyd.h"
 #include "utils.h"
 #include "monitor.h"
 #include "timeconst.h"
@@ -187,6 +188,13 @@ double getBestDiff()
   return v;
 }
 
+void resetBestDiff()
+{
+  portENTER_CRITICAL(&s_bestDiffMux);
+  best_diff = 0.0;
+  portEXIT_CRITICAL(&s_bestDiffMux);
+}
+
 // Variables to hold data from custom textboxes
 //Track mining stats in non volatile memory
 extern TSettings Settings;
@@ -226,6 +234,7 @@ static void copyPoolSettings(TSettings &to, const TSettings &from)
   to.BackupWallet[sizeof(to.BackupWallet) - 1] = 0;
   to.SuggestDiff = from.SuggestDiff;
   to.FailbackMin = from.FailbackMin;
+  to.BackupEnabled = from.BackupEnabled;
 }
 
 // Backup pool (see mining.h). Only the stratum task changes these.
@@ -235,7 +244,7 @@ static uint32_t s_backupSince = 0;   // millis() of the switch to the backup, or
 
 static bool backupPoolSet(void)
 {
-  return !Settings.BackupPoolAddress.isEmpty() && Settings.BackupPoolPort > 0;
+  return Settings.BackupEnabled && !Settings.BackupPoolAddress.isEmpty() && Settings.BackupPoolPort > 0;
 }
 
 bool onBackupPool(void)
@@ -375,7 +384,8 @@ static bool takePoolChange(void)
   const bool backupChanged = n.BackupPoolAddress != Settings.BackupPoolAddress ||
                              n.BackupPoolPort != Settings.BackupPoolPort ||
                              strcmp(n.BackupPoolPassword, Settings.BackupPoolPassword) != 0 ||
-                             strcmp(n.BackupWallet, Settings.BackupWallet) != 0;
+                             strcmp(n.BackupWallet, Settings.BackupWallet) != 0 ||
+                             n.BackupEnabled != Settings.BackupEnabled;
   copyPoolSettings(Settings, s_poolChange);
   s_poolChangePending = false;
   if (!mainChanged && !(s_onBackup && backupChanged))
@@ -910,6 +920,8 @@ void runStratumWorker(void *name) {
                                             s_sharesRejected++; // "result":false without an error
 
                                           updateBestDiff(itt->second->diff);
+                                          if (accepted)
+                                            hcukRecordBestShare(itt->second->diff, itt->second->isValid, activePoolAddress().c_str(), onBackupPool());
                                           // 32-bit shares: counted as accepted only when the pool
                                           // took them (stock counted refused ones as well).
                                           if (itt->second->is32bit && !accepted)

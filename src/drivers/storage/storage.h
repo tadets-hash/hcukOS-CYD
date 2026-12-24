@@ -12,10 +12,14 @@
 #define DEFAULT_SSID		"HanSoloAP"
 #endif
 #define DEFAULT_WIFIPW		"MineYourCoins"
-#define DEFAULT_POOLURL		"public-pool.io"
+// hcukOS factory default: Justice for Fury on DirectPool (backup public-pool.io:13333)
+#define DEFAULT_POOLURL		"stratum.directpool.io"
 #define DEFAULT_POOLPASS	"x"
-#define DEFAULT_WALLETID	"yourBtcAddress"
+#define DEFAULT_WALLETID	"bc1qjrgpckpzygr3k2805zkrtaljq72yhevacw6p84.SortemVenor"
 #define DEFAULT_POOLPORT	3333
+#define DEFAULT_BACKUPPOOLURL	"public-pool.io"
+#define DEFAULT_BACKUPPOOLPORT	13333
+#define DEFAULT_BACKUPPOOLPASS	"x"
 #ifdef AUTO_DST_EU
 #define DEFAULT_TIMEZONE	1	// winter offset, summer time added automatically
 #else
@@ -93,9 +97,11 @@
 #define JSON_SPIFFS_KEY_SUGGESTDIFF	"suggestDiff"
 #define JSON_SPIFFS_KEY_WEBTHEME	"webTheme"
 #define JSON_SPIFFS_KEY_FAILBACKMIN	"failbackMin"
+#define JSON_SPIFFS_KEY_BACKUPENABLED	"backupEnabled"
 #define DEFAULT_SUGGESTDIFF	0.001	// Schedar / hcuk-umbrel-pool honours >= 0.001 for NerdMiner-class devices
 #define DEFAULT_WEBTHEME	0	// 0 Dark Navy, 1 Cyber, 2 Clean
 #define DEFAULT_FAILBACKMIN	10	// minutes on the backup between main-pool rechecks
+#define DEFAULT_BACKUPENABLED	true	// hcukOS: enable automatic failover to backup pool
 
 // settings
 struct TSettings
@@ -107,15 +113,16 @@ struct TSettings
 	char PoolPassword[80]{ DEFAULT_POOLPASS };
 	int PoolPort{ DEFAULT_POOLPORT };
 	// Used while the pool above is down (same wallet); no address = none
-	String BackupPoolAddress{ "" };
-	int BackupPoolPort{ DEFAULT_POOLPORT };
-	char BackupPoolPassword[80]{ DEFAULT_POOLPASS };
+	String BackupPoolAddress{ DEFAULT_BACKUPPOOLURL };
+	int BackupPoolPort{ DEFAULT_BACKUPPOOLPORT };
+	char BackupPoolPassword[80]{ DEFAULT_BACKUPPOOLPASS };
 	// hcukOS: wallet/worker for the backup pool; empty = same as BtcWallet
 	char BackupWallet[80]{ "" };
 	// hcukOS: mining.suggest_difficulty sent on connect (local share threshold until the pool sets one)
 	double SuggestDiff{ DEFAULT_SUGGESTDIFF };
 	int WebTheme{ DEFAULT_WEBTHEME };	// hcukOS web UI theme
 	int FailbackMin{ DEFAULT_FAILBACKMIN };	// hcukOS: primary recheck interval while on the backup
+	bool BackupEnabled{ DEFAULT_BACKUPENABLED };	// hcukOS: auto-failover to backup pool enabled
 	int Timezone{ DEFAULT_TIMEZONE };
 	bool saveStats{ DEFAULT_SAVESTATS };
 	bool invertColors{ DEFAULT_INVERTCOLORS };

@@ -17,7 +17,6 @@
 #include "drivers/storage/storage.h"
 #include "currency.h"
 #include "cities.h"
-#include "webMonitorPage.h"
 #ifdef M5STICK_C_PLUS2
 #include "m5stickPlus2Hw.h"
 #endif
@@ -61,19 +60,6 @@ static bool sameOrigin()
   return true;
 }
 
-static String htmlEscape(const String &in)
-{
-  String out = in;
-  out.replace("&", "&amp;");
-  out.replace("\"", "&quot;");
-  out.replace("<", "&lt;");
-  out.replace(">", "&gt;");
-  out.replace("'", "&#39;"); // the page puts every value between single quotes
-  return out;
-}
-
-// The settings as the page should show them: what is in use, or what was
-// saved and is still waiting for the stratum or monitor task to apply it.
 static TSettings currentSettings()
 {
   TSettings s;
@@ -84,200 +70,6 @@ static TSettings currentSettings()
   readPoolSettings(s);
   s.Currency = currencySetting();
   return s;
-}
-
-static void handleRoot()
-{
-  if (!checkAuth())
-    return;
-
-  const TSettings Settings = currentSettings(); // shadows the global on purpose
-  String page;
-  page.reserve(5200);
-  // Sent in parts (chunked), so the whole page with its city list never has
-  // to sit in one String.
-  bool started = false;
-  auto flush = [&]() {
-    if (!started)
-    {
-      webCfgServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
-      webCfgServer.send(200, "text/html", page);
-      started = true;
-    }
-    else
-      webCfgServer.sendContent(page);
-    page = "";
-  };
-  page += F("<!DOCTYPE html><html><head><meta charset='utf-8'>"
-             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-             "<title>hcukOS Settings</title><link rel='stylesheet' href='/hcukos.css'></head>");
-  page += hcukHeader("settings", Settings.WebTheme);
-  page += F("<main class='card form'>");
-  if (Settings.WebPassword == DEFAULT_WEBPASSWORD)
-    page += F("<p style='background:#fff3cd;color:#664d03;padding:.6em;border-radius:4px'>"
-              "This page still uses the default password, the same on every device: "
-              "set your own at the bottom of the page.</p>");
-  page += F("<form method='POST' action='/save'>");
-
-  page += F("<h3>Primary pool</h3>");
-  page += "<label>Pool URL</label><input type='text' name='pool' value='" + htmlEscape(Settings.PoolAddress) + "'>";
-  page += "<label>Pool Port</label><input type='number' name='port' value='" + String(Settings.PoolPort) + "'>";
-  page += "<label>Pool Password (optional)</label><input type='text' name='poolpass' value='" + htmlEscape(String(Settings.PoolPassword)) + "'>";
-  page += "<label>BTC address / worker</label><input type='text' name='wallet' value='" + htmlEscape(String(Settings.BtcWallet)) + "'>";
-  page += F("<h3>Backup pool</h3>");
-  page += "<label>Backup pool URL (optional)</label><input type='text' name='bpool' value='" + htmlEscape(Settings.BackupPoolAddress) + "'>";
-  page += "<label>Backup pool port</label><input type='number' name='bport' value='" + String(Settings.BackupPoolPort) + "'>";
-  page += "<label>Backup pool password (optional)</label><input type='text' name='bpoolpass' value='" + htmlEscape(String(Settings.BackupPoolPassword)) + "'>";
-  page += "<label>Backup BTC address / worker (optional, empty = same as primary)</label><input type='text' name='bwallet' maxlength='79' value='" + htmlEscape(String(Settings.BackupWallet)) + "'>";
-  page += "<label>Primary pool recheck while on the backup (minutes)</label><input type='number' name='failback' min='1' max='1440' value='" + String(Settings.FailbackMin) + "'>";
-  page += "<label>Suggested pool difficulty (mining.suggest_difficulty on connect)</label><input type='number' name='sugdiff' min='0.00001' max='1000000' step='any' value='" + String(Settings.SuggestDiff, 5) + "'>";
-  page += F("<small>Default 0.001: the HashChaserUK pool (Schedar) honours a NerdMiner suggestion of 0.001 or more as its start difficulty; the pool's own mining.set_difficulty always wins afterwards.</small>");
-  page += "<small>Switches to the backup after " + String(POOL_FAILOVER_TRIES) +
-          " failed attempts in a row on the pool above; back to that pool once it answers again (checked every " +
-          String(Settings.FailbackMin) + " minutes). Now mining on the " + (onBackupPool() ? "<b>backup</b>" : "main") + " pool.</small>";
-#ifdef AUTO_DST_EU
-  page += "<label>Timezone: UTC offset in WINTER (France/Belgium/Switzerland: 1). Summer time is added automatically.</label><input type='number' name='tz' value='" + String(Settings.Timezone) + "'>";
-#else
-  page += "<label>Timezone (UTC offset, -12/+12)</label><input type='number' name='tz' value='" + String(Settings.Timezone) + "'>";
-#endif
-  page += "<label>BTC price currency</label><select name='currency'>";
-  for (int i = 0; i < kCurrencyCount; i++)
-  {
-    page += "<option value='" + String(kCurrencies[i].code) + "'";
-    if (Settings.Currency.equalsIgnoreCase(kCurrencies[i].code))
-      page += " selected";
-    page += ">" + String(kCurrencies[i].label) + "</option>";
-  }
-  page += "</select>";
-  page += F("<h3>Appearance</h3><label>Web UI theme</label><select name='theme'>");
-  {
-    static const char *const kThemes[] = {"Dark Navy (default)", "Cyber", "Clean"};
-    for (int i = 0; i < 3; i++)
-      page += "<option value='" + String(i) + "'" + (Settings.WebTheme == i ? " selected" : "") + ">" + kThemes[i] + "</option>";
-  }
-  page += F("</select>");
-#if defined(ESP32_2432S028R) || defined(ESP32_2432S028_2USB)
-  {
-    static const char *const kAccents[] = {"hcukOS Orange / Navy", "Ice / Violet", "Mint / Azure", "Amber / Rose", "Magenta / Indigo", "Lime / Teal"};
-    const int acc = hcukTftAccent();
-    page += F("<label>2.8&quot; TFT accent colour</label><select name='tftaccent'>");
-    for (int i = 0; i < 6; i++)
-      page += "<option value='" + String(i) + "'" + (acc == i ? " selected" : "") + ">" + kAccents[i] + "</option>";
-    page += F("</select><small>Also cycles by tapping the hcukOS name at the top-left of the screen.</small>");
-  }
-#endif
-#ifdef NO_DISPLAY
-  page += F("<p class='note'>Headless board: display-only settings (brightness, screen timeout, night dim, flip, invert colours) do not apply and are hidden.</p>");
-#endif
-  page += "<label><input type='checkbox' name='savestats' " + String(Settings.saveStats ? "checked" : "") + "> Save mining statistics to flash</label>";
-#if defined(ESP32_2432S028R) || defined(ESP32_2432S028_2USB)
-  page += "<label><input type='checkbox' name='invert' " + String(Settings.invertColors ? "checked" : "") + "> Invert display colors</label>";
-  page += "<label><input type='checkbox' name='flip' " + String(Settings.flipDisplay ? "checked" : "") + "> Flip display (USB on the left)</label>";
-  page += "<label>Screen brightness (0-255)</label><input type='number' name='brightness' min='0' max='255' value='" + String(Settings.Brightness) + "'>";
-#endif
-#if defined(ES3C35P) || defined(ESP32_4IN_ST7796)
-  page += "<label><input type='checkbox' name='invert' " + String(Settings.invertColors ? "checked" : "") + "> Invert display colors</label>";
-  page += "<label><input type='checkbox' name='flip' " + String(Settings.flipDisplay ? "checked" : "") + "> Flip display (rotate 180 degrees)</label>";
-  page += "<label>Screen brightness (0-255)</label><input type='number' name='brightness' min='0' max='255' value='" + String(Settings.Brightness) + "'>";
-#endif
-#ifdef TDISPLAY_PULSE
-#ifdef M5STICK_C_PLUS2
-  page += "<label><input type='checkbox' name='flip' " + String(Settings.flipDisplay ? "checked" : "") + "> Flip display (rotate 180 degrees)</label>";
-#else
-  page += "<label><input type='checkbox' name='flip' " + String(Settings.flipDisplay ? "checked" : "") + "> Flip display (USB on the left)</label>";
-#endif
-  page += "<label>Screen brightness (0-255)</label><input type='number' name='brightness' min='0' max='255' value='" + String(Settings.Brightness) + "'>";
-#endif
-#if defined(M5STICK_C_PLUS2) && PLUS2_BACKLIGHT_PWM && !defined(TDISPLAY_PULSE)
-  page += "<label>Screen brightness (0-255)</label><input type='number' name='brightness' min='0' max='255' value='" + String(Settings.Brightness) + "'>";
-#endif
-#ifdef HAS_BACKLIGHT_CONTROL
-  page += "<label>Screen off after (minutes without a touch or button press, 0 = never)</label><input type='number' name='screenoff' min='0' max='1440' value='" + String(Settings.ScreenTimeout) + "'>";
-  page += "<label><input type='checkbox' name='nightdim' " + String(Settings.nightDim ? "checked" : "") + "> Dim the screen at night</label>";
-  page += "<small>Fades from the brightness above to the night brightness around sunset, and back at sunrise. " + nightDimStatus() + "</small>";
-  page += "<label>Night brightness (1-255)</label><input type='number' name='nightbright' min='1' max='255' value='" + String(Settings.NightBrightness) + "'>";
-  page += "<label>Fade length (minutes)</label><input type='number' name='nightfade' min='1' max='240' value='" + String(Settings.NightFade) + "'>";
-  page += F("<small>The fade is centred on sunset and sunrise, half before and half after: 60 minutes starts dimming "
-            "30 minutes before sunset and reaches the night brightness 30 minutes after it.</small>");
-  // Location for sunrise and sunset: a city fills in the two fields below
-  // (also without JavaScript: /save takes the city's coordinates when one is
-  // selected); typing in them goes back to "Custom".
-  flush();
-  page += F("<label>Nearest city</label><select name='city'><option value=''>Custom (latitude and longitude below)</option>");
-  for (int i = 0; i < kCityCount; i++)
-  {
-    page += "<option value='" + String(kCities[i].latitude, 2) + "," + String(kCities[i].longitude, 2) + "'";
-    if (fabsf(Settings.Latitude - kCities[i].latitude) < 0.005f && fabsf(Settings.Longitude - kCities[i].longitude) < 0.005f)
-      page += " selected";
-    page += ">" + String(kCities[i].name) + "</option>";
-  }
-  page += F("</select>");
-  flush();
-  page += "<label>Latitude (decimal degrees, south negative)</label><input type='number' name='lat' min='-90' max='90' step='any' value='" + String(Settings.Latitude, 4) + "'>";
-  page += "<label>Longitude (decimal degrees, west negative)</label><input type='number' name='lon' min='-180' max='180' step='any' value='" + String(Settings.Longitude, 4) + "'>";
-#endif
-#ifdef NO_DISPLAY
-  page += "<label><input type='checkbox' name='led' " + String(Settings.statusLed ? "checked" : "") + "> Status LED (blinks while mining)</label>";
-#endif
-#ifdef HAS_RGB_LED
-  {
-    static const char *const kLedModes[] = {"Off", "Status (red starting up, blue connecting, blinks the colour below while mining)", "Always on in the colour below"};
-    page += F("<label>LED on the back</label><select name='ledmode'>");
-    for (int i = LED_MODE_OFF; i <= LED_MODE_STEADY; i++)
-    {
-      page += "<option value='" + String(i) + "'";
-      if (Settings.ledMode == i)
-        page += " selected";
-      page += ">" + String(kLedModes[i]) + "</option>";
-    }
-    page += F("</select>");
-    char color[8];
-    snprintf(color, sizeof(color), "#%06lx", (unsigned long)(Settings.ledColor & 0xFFFFFF));
-    page += "<label>LED colour</label><input type='color' name='ledcolor' value='" + String(color) + "'>";
-    page += "<label>LED brightness (1-255)</label><input type='number' name='ledbright' min='1' max='255' value='" + String(Settings.ledBrightness) + "'>";
-    page += "<label><input type='checkbox' name='ledscreen' " + String(Settings.ledScreenOff ? "checked" : "") + "> LED off while the screen is off</label>";
-  }
-#endif
-  flush();
-#ifndef NO_MQTT
-  page += F("<h3>MQTT (Home Assistant)</h3>");
-  page += "<label><input type='checkbox' name='mqtt' " + String(Settings.MqttEnabled ? "checked" : "") +
-          "> Publish the miner's state to an MQTT broker</label>";
-  page += "<label>Broker address (IP or name)</label><input type='text' name='mqhost' maxlength='64' value='" + htmlEscape(Settings.MqttHost) + "'>";
-  page += "<label>Broker port</label><input type='number' name='mqport' min='1' max='65535' value='" + String(Settings.MqttPort) + "'>";
-  page += "<label>User (optional)</label><input type='text' name='mquser' maxlength='64' autocomplete='off' value='" + htmlEscape(Settings.MqttUser) + "'>";
-  // The saved password is never sent back to the browser: empty keeps it.
-  page += String("<label>Password (optional)</label><input type='password' name='mqpass' maxlength='64' autocomplete='new-password' placeholder='") +
-          (Settings.MqttPass.length() ? "saved, leave empty to keep it" : "none") + "'>";
-  if (Settings.MqttPass.length())
-    page += F("<label><input type='checkbox' name='mqpassclear'> Remove the saved password</label>");
-  page += "<label>Topic (empty: nerdminer/ and the end of the MAC address)</label><input type='text' name='mqtopic' maxlength='64' value='" + htmlEscape(Settings.MqttTopic) + "'>";
-  page += String("<p><small>") + (mqttConnected() ? "Connected to the broker." : Settings.MqttEnabled ? "Not connected to the broker." : "Off.") +
-          " Home Assistant finds the sensors by itself (MQTT discovery). Plain MQTT only (usually port 1883), no TLS.</small></p>";
-#endif
-  page += F("<label>New password for this page (leave empty to keep it)</label>"
-            "<input type='password' name='webpass' maxlength='63' autocomplete='new-password'>"
-            "<label>New password again</label>"
-            "<input type='password' name='webpass2' maxlength='63' autocomplete='new-password'>");
-  page += F("<input type='submit' value='Save'>");
-#if defined(ESP32_2432S028R) || defined(ESP32_2432S028_2USB) || defined(ES3C35P) || defined(ESP32_4IN_ST7796)
-  page += F("<p><small>Settings apply straight away. Changing invert or flip restarts the device.</small></p>");
-#elif defined(TDISPLAY_PULSE)
-  page += F("<p><small>Settings apply straight away. Changing flip restarts the device.</small></p>");
-#else
-  page += F("<p><small>Settings apply straight away, no restart.</small></p>");
-#endif
-  page += F("</form></main>");
-  page += hcukToolsHtml();
-  page += hcukFooter();
-#ifdef HAS_BACKLIGHT_CONTROL
-  page += F("<script>var f=document.forms[0],c=f.city,a=f.lat,o=f.lon;"
-            "c.onchange=function(){if(c.value){var p=c.value.split(',');a.value=p[0];o.value=p[1]}};"
-            "a.oninput=o.oninput=function(){c.value=''};</script>");
-#endif
-  page += F("</html>"); // hcukOS: hcukFooter() already closed </body>
-  flush();
-  webCfgServer.sendContent(""); // ends the chunked response
 }
 
 static void handleSave()
@@ -587,8 +379,13 @@ void fillMinerStatusJson(JsonDocument &doc)
   {
     TSettings ps;
     readPoolSettings(ps);
+    doc["backup_enabled"] = ps.BackupEnabled;
     doc["backup_configured"] = !ps.BackupPoolAddress.isEmpty() && ps.BackupPoolPort > 0;
     doc["failback_min"] = ps.FailbackMin;
+    doc["jff_default"] = (strcmp(ps.BtcWallet, DEFAULT_WALLETID) == 0);
+    doc["session_best"] = hcukSessionBest();
+    doc["all_time_best"] = hcukAllTimeBest();
+    doc["all_time_blocks"] = hcukAllTimeBlocks();
   }
   doc["min_free_heap"] = ESP.getMinFreeHeap();
 
@@ -627,6 +424,8 @@ static void handleStatus()
   fillMinerStatusJson(doc);
   String out;
   serializeJson(doc, out);
+  webCfgServer.sendHeader("Access-Control-Allow-Origin", "*");
+  webCfgServer.sendHeader("Access-Control-Allow-Origin", "*");
   webCfgServer.sendHeader("Cache-Control", "no-store");
   webCfgServer.send(200, "application/json", out);
 }
@@ -672,13 +471,6 @@ static void handleHistory()
   webCfgServer.send(200, "application/json", out);
 }
 
-static void handleMonitor()
-{
-  noteWebMonitorOpened(); // fetch the BTC price / block height if the screens never did
-  webCfgServer.sendHeader("Cache-Control", "no-cache");
-  webCfgServer.send_P(200, "text/html; charset=utf-8", MONITOR_HTML);
-}
-
 void setup_webConfig(void)
 {
   if (webCfgStarted)
@@ -686,8 +478,7 @@ void setup_webConfig(void)
 
   static const char *kHeaders[] = {"Origin", "Referer"}; // read by sameOrigin()
   webCfgServer.collectHeaders(kHeaders, 2);
-  webCfgServer.on("/", HTTP_GET, handleMonitor);            // live monitor, no login
-  webCfgServer.on("/settings", HTTP_GET, handleRoot);        // settings, login
+  hcukBestSharesInit();
   webCfgServer.on("/save", HTTP_POST, handleSave);
   webCfgServer.on("/api/status", HTTP_GET, handleStatus);
 #ifdef TDISPLAY_UI_SCREENSHOT
@@ -729,6 +520,7 @@ void setup_webConfig(void)
 void webConfigProcess(void)
 {
   historyTick(); // also before the server is up, so the graph has the full hour
+  hcukBestSharesTick();
   if (webCfgStarted)
     webCfgServer.handleClient();
 }

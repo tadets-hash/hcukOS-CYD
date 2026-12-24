@@ -1,12 +1,16 @@
-// hcukOS CYD web chrome, settings backup/restore and web OTA.
-// Upstream: HenrysCat/NerdMiner-Modded (GPL/MIT lineage of BitMaker-hub/NerdMiner_v2).
+// hcukOS CYD v0.1.0-beta.2: Tabit-style Set B Web GUI, Best Shares NVS persistence,
+// JSON config API, settings backup/restore and dual-OTA web updates.
+// Upstream: HenrysCat/NerdMiner-Modded & BitMaker-hub/NerdMiner_v2 (MIT license preserved).
 // Designed, directed, and hardware-tested by @HashChaserUK · Built with Grok Bot
 #include "hcukosCyd.h"
+#include "hcukosWebUi.h"
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
+#include <time.h>
+#include <mutex>
 #include "drivers/storage/storage.h"
 #include "drivers/storage/nvMemory.h"
 #include "wManager.h"
@@ -20,96 +24,231 @@ extern nvMemory nvMem;
 
 volatile bool g_hcukAccentDirty = false;
 
-// ------------------------------------------------------------------ chrome --
+// Scheduled clean reboot (so HTTP JSON responses finish sending first)
+static uint32_t s_rebootAt = 0;
+static bool s_rebootSaveStats = true;
 
-static const char HCUK_CSS[] PROGMEM =
-":root{--bg:#070d1c;--card:#0e1830;--card2:#12203f;--line:#1f3158;--txt:#e8eefc;--mut:#8fa3c8;--acc:#f7931a;--acc2:#ffc857;--ok:#3fd68a;--bad:#ff5d6c}"
-"body.t1{--bg:#05060f;--card:#0c0f22;--card2:#131733;--line:#2a2f5c;--txt:#eafcff;--mut:#8d9bd0;--acc:#22e1ff;--acc2:#ff54be;--ok:#3dffb0}"
-"body.t2{--bg:#f4f6fb;--card:#ffffff;--card2:#eef2fa;--line:#d3dbea;--txt:#14203a;--mut:#5b6a88;--acc:#d97706;--acc2:#b45309;--ok:#168a4b;--bad:#c62828}"
-"*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}"
-".wrap{max-width:860px;margin:0 auto;padding:14px 14px 30px}"
-"header.hc{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0 14px;border-bottom:1px solid var(--line);margin-bottom:16px}"
-".logo{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#0b1020;font-weight:900;font-size:20px}"
-"h1{font-size:20px;margin:0;font-weight:800;letter-spacing:.3px}h1 b{color:var(--acc)}"
-".badge{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;border:1px solid var(--acc);color:var(--acc)}"
-".sp{flex:1}nav a{color:var(--txt);text-decoration:none;padding:6px 11px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:14px;margin-left:6px}"
-"nav a.on{border-color:var(--acc);color:var(--acc)}"
-".card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}"
-"h3{margin:18px 0 4px;font-size:15px;color:var(--acc2);text-transform:uppercase;letter-spacing:.8px}h3:first-child{margin-top:0}"
-".form label{display:block;margin-top:12px;font-weight:600}"
-".form input[type=text],.form input[type=number],.form input[type=password],.form select,.form input[type=file]{width:100%;padding:.5em;margin-top:4px;box-sizing:border-box;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px}"
-".form input[type=submit],button,.btn{margin-top:14px;padding:.6em 1.2em;border-radius:9px;border:0;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#0b1020;font-weight:800;cursor:pointer;text-decoration:none;display:inline-block}"
-".form small,small{display:block;color:var(--mut);font-size:13px;margin-top:4px}"
-".note{background:var(--card2);border-left:3px solid var(--acc);padding:8px 10px;border-radius:6px}"
-".grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}"
-"footer.hc{color:var(--mut);font-size:12.5px;text-align:center;margin-top:18px;line-height:1.7}footer.hc b{color:var(--txt)}"
-"a{color:var(--acc)}progress{width:100%;height:12px}";
-
-String hcukHeader(const char *page, int theme)
+static void scheduleReboot(uint32_t delayMs, bool doSaveStats = true)
 {
-  String h;
-  h.reserve(900);
-  h += "<body class='t";
-  h += String(constrain(theme, 0, 2));
-  h += "'><div class='wrap'><header class='hc'><span class='logo'>&#8383;</span><h1>hcuk<b>OS</b></h1>";
-  h += "<span class='badge'>";
-  h += HCUKOS_BOARD_NAME;
-  h += "</span><span class='badge'>" HCUKOS_CYD_VERSION "</span><span class='sp'></span><nav>";
-  h += String("<a href='/'" ) + (strcmp(page, "dash") == 0 ? " class='on'" : "") + ">Dashboard</a>";
-  h += String("<a href='/settings'") + (strcmp(page, "settings") == 0 ? " class='on'" : "") + ">Settings</a></nav></header>";
-  // body tag is emitted here; the page opens <body> itself, so strip duplicate: see caller.
-  return h;
+  s_rebootSaveStats = doSaveStats;
+  s_rebootAt = millis() + delayMs;
+  if (s_rebootAt == 0) s_rebootAt = 1;
 }
 
-String hcukFooter()
-{
-  String f;
-  f.reserve(700);
-  f += F("<footer class='hc'><b>hcukOS " HCUKOS_CYD_VERSION "</b> for " HCUKOS_BOARD_NAME "<br>"
-         "Built on <a href='https://github.com/HenrysCat/NerdMiner-Modded'>NerdMiner-Modded</a> by HenrysCat, "
-         "based on <a href='https://github.com/BitMaker-hub/NerdMiner_v2'>NerdMiner_v2</a> by BitMaker-hub &mdash; thank you both for the open-source work!<br>"
-         HCUKOS_CREDIT "</footer></div></body>");
-  return f;
-}
+// ------------------------------------------------------------ Best Shares --
 
-static const esp_partition_t *nextOtaSlot()
-{
-  return esp_ota_get_next_update_partition(NULL);
-}
+static constexpr uint32_t BS_MAGIC = 0x48434232UL; // "HCB2"
+static constexpr uint32_t BS_VER = 1;
+static constexpr uint8_t BS_MAX_TOP = 10;
 
-String hcukToolsHtml()
+struct TopShareEntry
 {
-  String p;
-  p.reserve(2600);
-  p += F("<div class='grid2'><main class='card'><h3>Settings backup</h3>"
-         "<p><a class='btn' href='/api/backup'>Download settings JSON</a></p>"
-         "<small>Includes pool passwords and the page password: keep the file private. Wi-Fi credentials are not included.</small>"
-         "<form method='POST' action='/api/restore' enctype='multipart/form-data' class='form'>"
-         "<label>Restore from a settings JSON file</label><input type='file' name='cfg' accept='.json,application/json'>"
-         "<input type='submit' value='Restore'></form></main>");
-  p += F("<main class='card'><h3>Firmware update</h3>");
-  const esp_partition_t *slot = nextOtaSlot();
-  if (slot)
+  double diff;
+  uint32_t ts;
+  uint32_t uptime_s;
+  char pool[32];
+  uint8_t isBackup;
+  uint8_t isBlock;
+  uint8_t hasEpoch;
+  uint8_t pad;
+};
+
+struct BestSharesStore
+{
+  uint32_t magic;
+  uint32_t version;
+  double allTimeBest;
+  double best24h;
+  double best7d;
+  uint32_t win24hStart;
+  uint32_t win7dStart;
+  uint8_t win24hEpoch;
+  uint8_t win7dEpoch;
+  uint8_t count;
+  uint8_t pad;
+  uint32_t allTimeBlocks;
+  TopShareEntry top[BS_MAX_TOP];
+};
+
+static std::mutex s_bsMutex;
+static BestSharesStore s_bs = {};
+static double s_sessionBest = 0.0;
+static uint32_t s_sessionBlocks = 0;
+static bool s_bsDirty = false;
+static bool s_bsForceFlush = false;
+static uint32_t s_bsLastFlush = 0;
+static uint32_t s_bsLastSync = 0;
+
+static uint32_t nowTimeOrUptime(uint8_t &isEpoch)
+{
+  time_t now = time(nullptr);
+  if (now > 1700000000L)
   {
-    p += "<small>Upload the <b>app update</b> .bin for <b>" HCUKOS_BOARD_ID "</b> (not the merged factory image). Spare slot: ";
-    p += String((uint32_t)(slot->size / 1024));
-    p += F(" KB.</small><form method='POST' action='/update' enctype='multipart/form-data' class='form' id='uf'>"
-           "<input type='file' name='firmware' accept='.bin'><input type='submit' value='Upload &amp; flash'></form>"
-           "<progress id='up' value='0' max='100' hidden></progress><small id='us'></small>"
-           "<script>(function(){var f=document.getElementById('uf');f.onsubmit=function(e){e.preventDefault();var fi=f.firmware.files[0];if(!fi)return;"
-           "var x=new XMLHttpRequest(),d=new FormData(),pr=document.getElementById('up'),st=document.getElementById('us');d.append('firmware',fi);pr.hidden=false;"
-           "x.upload.onprogress=function(ev){if(ev.lengthComputable){pr.value=Math.round(ev.loaded*100/ev.total);}};"
-           "x.onload=function(){st.textContent=x.responseText;if(x.status==200){setTimeout(function(){location.href='/';},8000);}};"
-           "x.onerror=function(){st.textContent='Upload failed';};x.open('POST','/update');x.send(d);};})();</script>");
+    isEpoch = 1;
+    return (uint32_t)now;
   }
-  else
-    p += F("<small>Web update is not available: this flash layout has no second app slot. Flash the merged factory image over USB.</small>");
-  p += F("</main></div>");
-  p += F("<main class='card'><h3>About</h3><p>hcukOS " HCUKOS_CYD_VERSION " brings the hcukOS look, a primary + backup pool with automatic failover and failback, "
-         "settings backup/restore and web firmware updates to the ESP32 NerdMiner boards.</p>"
-         "<p>With thanks to <b>HenrysCat</b> (NerdMiner-Modded, pipelined hardware SHA-256 mining) and <b>BitMaker-hub</b> (NerdMiner_v2). "
-         "Upstream licence and copyright notices are preserved.</p><p>" HCUKOS_CREDIT "</p></main>");
-  return p;
+  isEpoch = 0;
+  return (uint32_t)(esp_timer_get_time() / 1000000ULL);
+}
+
+static void rollWindowsLocked(uint32_t nowVal, uint8_t isEpoch)
+{
+  if (s_bs.win24hStart == 0 || s_bs.win24hEpoch != isEpoch ||
+      (nowVal >= s_bs.win24hStart && nowVal - s_bs.win24hStart >= 86400UL))
+  {
+    s_bs.best24h = 0.0;
+    s_bs.win24hStart = nowVal;
+    s_bs.win24hEpoch = isEpoch;
+  }
+  if (s_bs.win7dStart == 0 || s_bs.win7dEpoch != isEpoch ||
+      (nowVal >= s_bs.win7dStart && nowVal - s_bs.win7dStart >= 604800UL))
+  {
+    s_bs.best7d = 0.0;
+    s_bs.win7dStart = nowVal;
+    s_bs.win7dEpoch = isEpoch;
+  }
+}
+
+void hcukBestSharesInit()
+{
+  std::lock_guard<std::mutex> lock(s_bsMutex);
+  memset(&s_bs, 0, sizeof(s_bs));
+  s_bs.magic = BS_MAGIC;
+  s_bs.version = BS_VER;
+  Preferences p;
+  if (p.begin("hcuk_bs", true))
+  {
+    BestSharesStore tmp = {};
+    if (p.getBytesLength("state") == sizeof(BestSharesStore) &&
+        p.getBytes("state", &tmp, sizeof(tmp)) == sizeof(tmp) &&
+        tmp.magic == BS_MAGIC && tmp.version == BS_VER && tmp.count <= BS_MAX_TOP)
+    {
+      s_bs = tmp;
+    }
+    p.end();
+  }
+  uint8_t isEp = 0;
+  uint32_t nowVal = nowTimeOrUptime(isEp);
+  rollWindowsLocked(nowVal, isEp);
+}
+
+static void flushBestSharesLocked()
+{
+  Preferences p;
+  if (p.begin("hcuk_bs", false))
+  {
+    p.putBytes("state", &s_bs, sizeof(s_bs));
+    p.end();
+  }
+  s_bsDirty = false;
+  s_bsForceFlush = false;
+  s_bsLastFlush = millis();
+}
+
+void hcukRecordBestShare(double diff, bool isBlock, const char *pool, bool isBackup)
+{
+  if (!(diff > 0.0) && !isBlock)
+    return;
+  std::lock_guard<std::mutex> lock(s_bsMutex);
+  uint8_t isEp = 0;
+  const uint32_t nowVal = nowTimeOrUptime(isEp);
+  const uint32_t up = (uint32_t)(esp_timer_get_time() / 1000000ULL);
+  rollWindowsLocked(nowVal, isEp);
+
+  if (diff > s_sessionBest) s_sessionBest = diff;
+  if (diff > s_bs.allTimeBest) { s_bs.allTimeBest = diff; s_bsDirty = true; }
+  if (diff > s_bs.best24h) { s_bs.best24h = diff; s_bsDirty = true; }
+  if (diff > s_bs.best7d) { s_bs.best7d = diff; s_bsDirty = true; }
+  if (isBlock)
+  {
+    s_sessionBlocks++;
+    s_bs.allTimeBlocks++;
+    s_bsDirty = true;
+    s_bsForceFlush = true;
+  }
+
+  // Insert into top-10 sorted descending if it qualifies
+  const bool qualifies = (s_bs.count < BS_MAX_TOP) || (diff > s_bs.top[BS_MAX_TOP - 1].diff) || isBlock;
+  if (qualifies && diff > 0.0)
+  {
+    // Avoid duplicate entry for the exact same best diff within 2 seconds
+    for (uint8_t i = 0; i < s_bs.count; i++)
+    {
+      if (s_bs.top[i].diff == diff && !isBlock && (up >= s_bs.top[i].uptime_s && up - s_bs.top[i].uptime_s <= 2))
+        return;
+    }
+    TopShareEntry e = {};
+    e.diff = diff;
+    e.ts = nowVal;
+    e.uptime_s = up;
+    strlcpy(e.pool, pool ? pool : "", sizeof(e.pool));
+    e.isBackup = isBackup ? 1 : 0;
+    e.isBlock = isBlock ? 1 : 0;
+    e.hasEpoch = isEp;
+
+    uint8_t pos = s_bs.count < BS_MAX_TOP ? s_bs.count : (BS_MAX_TOP - 1);
+    if (s_bs.count < BS_MAX_TOP) s_bs.count++;
+    while (pos > 0 && e.diff > s_bs.top[pos - 1].diff)
+    {
+      s_bs.top[pos] = s_bs.top[pos - 1];
+      pos--;
+    }
+    s_bs.top[pos] = e;
+    s_bsDirty = true;
+  }
+}
+
+void hcukBestSharesTick()
+{
+  if (s_rebootAt != 0 && (int32_t)(millis() - s_rebootAt) >= 0)
+  {
+    s_rebootAt = 0;
+    if (s_rebootSaveStats) saveStat();
+    delay(80);
+    ESP.restart();
+  }
+
+  const uint32_t nowMs = millis();
+  if (nowMs - s_bsLastSync >= 5000UL)
+  {
+    s_bsLastSync = nowMs;
+    const double cur = getBestDiff();
+    if (cur > s_sessionBest)
+    {
+      String pool;
+      {
+        std::lock_guard<std::mutex> lock(g_settingsMutex);
+        pool = activePoolAddress();
+      }
+      hcukRecordBestShare(cur, false, pool.c_str(), onBackupPool());
+    }
+  }
+
+  if (s_bsDirty && (s_bsForceFlush || (nowMs - s_bsLastFlush >= 30000UL)))
+  {
+    std::lock_guard<std::mutex> lock(s_bsMutex);
+    if (s_bsDirty) flushBestSharesLocked();
+  }
+}
+
+double hcukSessionBest()
+{
+  std::lock_guard<std::mutex> lock(s_bsMutex);
+  const double cur = getBestDiff();
+  return cur > s_sessionBest ? cur : s_sessionBest;
+}
+
+double hcukAllTimeBest()
+{
+  std::lock_guard<std::mutex> lock(s_bsMutex);
+  const double cur = getBestDiff();
+  return cur > s_bs.allTimeBest ? cur : s_bs.allTimeBest;
+}
+
+uint32_t hcukAllTimeBlocks()
+{
+  std::lock_guard<std::mutex> lock(s_bsMutex);
+  return s_bs.allTimeBlocks;
 }
 
 // -------------------------------------------------------------------- auth --
@@ -136,29 +275,227 @@ static bool hcukSameOrigin(WebServer &s)
   return true;
 }
 
-static void reply(WebServer &s, int code, const String &msg)
+static void sendJson(WebServer &s, int code, const String &json, bool cors = false)
 {
-  String p = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
-             "<title>hcukOS</title><link rel='stylesheet' href='/hcukos.css'></head>";
-  p += hcukHeader("settings", Settings.WebTheme);
-  p += "<main class='card'><p>" + msg + "</p><p><a href='/settings'>Back to settings</a></p></main>";
-  p += hcukFooter();
-  p += "</html>";
-  s.send(code, "text/html; charset=utf-8", p);
+  if (cors) s.sendHeader("Access-Control-Allow-Origin", "*");
+  s.sendHeader("Cache-Control", "no-store");
+  s.send(code, "application/json", json);
+}
+
+// ------------------------------------------------------------------ UI --
+
+static void handleUi(WebServer &s)
+{
+  noteWebMonitorOpened();
+  s.sendHeader("Content-Encoding", "gzip");
+  s.sendHeader("Cache-Control", "no-cache");
+  s.send_P(200, "text/html; charset=utf-8", (PGM_P)HCUKOS_UI_GZ, HCUKOS_UI_GZ_LEN);
+}
+
+// ------------------------------------------------------- Best Shares API --
+
+static void handleBestSharesGet(WebServer &s)
+{
+  DynamicJsonDocument d(2560);
+  {
+    std::lock_guard<std::mutex> lock(s_bsMutex);
+    uint8_t isEp = 0;
+    uint32_t nowVal = nowTimeOrUptime(isEp);
+    rollWindowsLocked(nowVal, isEp);
+    const double cur = getBestDiff();
+    d["session_best"] = cur > s_sessionBest ? cur : s_sessionBest;
+    d["all_time_best"] = cur > s_bs.allTimeBest ? cur : s_bs.allTimeBest;
+    d["best_24h"] = cur > s_bs.best24h ? cur : s_bs.best24h;
+    d["best_7d"] = cur > s_bs.best7d ? cur : s_bs.best7d;
+    d["session_blocks"] = s_sessionBlocks;
+    d["all_time_blocks"] = s_bs.allTimeBlocks;
+    JsonArray arr = d.createNestedArray("top");
+    for (uint8_t i = 0; i < s_bs.count && i < BS_MAX_TOP; i++)
+    {
+      JsonObject o = arr.createNestedObject();
+      o["diff"] = s_bs.top[i].diff;
+      o["ts"] = s_bs.top[i].ts;
+      o["uptime_s"] = s_bs.top[i].uptime_s;
+      o["pool"] = s_bs.top[i].pool;
+      o["backup"] = s_bs.top[i].isBackup != 0;
+      o["block"] = s_bs.top[i].isBlock != 0;
+      o["has_epoch"] = s_bs.top[i].hasEpoch != 0;
+    }
+  }
+  String out;
+  serializeJson(d, out);
+  sendJson(s, 200, out, true);
+}
+
+static void handleBestSharesReset(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { sendJson(s, 403, F("{\"ok\":false,\"message\":\"Forbidden\"}")); return; }
+  {
+    std::lock_guard<std::mutex> lock(s_bsMutex);
+    memset(&s_bs, 0, sizeof(s_bs));
+    s_bs.magic = BS_MAGIC;
+    s_bs.version = BS_VER;
+    s_sessionBest = 0.0;
+    s_sessionBlocks = 0;
+    flushBestSharesLocked();
+  }
+  resetBestDiff();
+  sendJson(s, 200, F("{\"ok\":true}"));
+}
+
+// ------------------------------------------------------------ Config API --
+
+static void handleConfigGet(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  TSettings c;
+  {
+    std::lock_guard<std::mutex> lock(g_settingsMutex);
+    c = Settings;
+  }
+  readPoolSettings(c);
+
+  DynamicJsonDocument d(2048);
+  d["board"] = HCUKOS_BOARD_NAME;
+  d["board_id"] = HCUKOS_BOARD_ID;
+  d["version"] = HCUKOS_CYD_VERSION;
+#ifdef NO_DISPLAY
+  d["headless"] = true;
+#else
+  d["headless"] = false;
+#endif
+  d["default_password"] = (c.WebPassword == DEFAULT_WEBPASSWORD);
+  d["pool_url"] = c.PoolAddress;
+  d["pool_port"] = c.PoolPort;
+  d["pool_pass"] = c.PoolPassword;
+  d["wallet"] = c.BtcWallet;
+  d["backup_enabled"] = c.BackupEnabled;
+  d["backup_url"] = c.BackupPoolAddress;
+  d["backup_port"] = c.BackupPoolPort;
+  d["backup_pass"] = c.BackupPoolPassword;
+  d["backup_wallet"] = c.BackupWallet;
+  d["failback_min"] = c.FailbackMin;
+  d["suggest_diff"] = c.SuggestDiff;
+  d["web_theme"] = c.WebTheme;
+  d["tft_accent"] = hcukTftAccent();
+  d["brightness"] = c.Brightness;
+  d["screen_timeout"] = c.ScreenTimeout;
+  d["invert_colors"] = c.invertColors;
+  d["flip_display"] = c.flipDisplay;
+  d["night_dim"] = c.nightDim;
+  d["night_brightness"] = c.NightBrightness;
+  d["night_fade"] = c.NightFade;
+  d["timezone"] = c.Timezone;
+  d["currency"] = c.Currency;
+  d["save_stats"] = c.saveStats;
+  const esp_partition_t *slot = esp_ota_get_next_update_partition(nullptr);
+  d["has_ota"] = (slot != nullptr);
+  d["ota_slot_kb"] = slot ? (uint32_t)(slot->size / 1024) : 0;
+
+  String out;
+  serializeJson(d, out);
+  sendJson(s, 200, out);
+}
+
+static void handleConfigPost(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { sendJson(s, 403, F("{\"ok\":false,\"message\":\"Forbidden\"}")); return; }
+
+  const String body = s.arg("plain");
+  DynamicJsonDocument d(4096);
+  if (deserializeJson(d, body) || !d.is<JsonObject>())
+  {
+    sendJson(s, 400, F("{\"ok\":false,\"message\":\"Invalid JSON\"}"));
+    return;
+  }
+
+  TSettings next;
+  {
+    std::lock_guard<std::mutex> lock(g_settingsMutex);
+    next = Settings;
+  }
+  readPoolSettings(next);
+  const bool invBefore = next.invertColors;
+  const bool flipBefore = next.flipDisplay;
+
+  if (d.containsKey("pool_url")) { next.PoolAddress = d["pool_url"].as<String>(); next.PoolAddress.trim(); }
+  if (d.containsKey("pool_port")) next.PoolPort = constrain(d["pool_port"].as<int>(), 1, 65535);
+  if (const char *v = d["pool_pass"].as<const char *>()) strlcpy(next.PoolPassword, v, sizeof(next.PoolPassword));
+  if (const char *v = d["wallet"].as<const char *>()) strlcpy(next.BtcWallet, v, sizeof(next.BtcWallet));
+  if (d.containsKey("backup_enabled")) next.BackupEnabled = d["backup_enabled"].as<bool>();
+  if (d.containsKey("backup_url")) { next.BackupPoolAddress = d["backup_url"].as<String>(); next.BackupPoolAddress.trim(); }
+  if (d.containsKey("backup_port")) next.BackupPoolPort = constrain(d["backup_port"].as<int>(), 0, 65535);
+  if (const char *v = d["backup_pass"].as<const char *>()) strlcpy(next.BackupPoolPassword, v, sizeof(next.BackupPoolPassword));
+  if (const char *v = d["backup_wallet"].as<const char *>()) strlcpy(next.BackupWallet, v, sizeof(next.BackupWallet));
+  if (d.containsKey("failback_min")) next.FailbackMin = constrain(d["failback_min"].as<int>(), 1, 1440);
+  if (d.containsKey("suggest_diff"))
+  {
+    double v = d["suggest_diff"].as<double>();
+    if (v >= 0.00001 && v <= 1000000.0) next.SuggestDiff = v;
+  }
+  if (d.containsKey("web_theme")) next.WebTheme = constrain(d["web_theme"].as<int>(), 0, 2);
+  if (d.containsKey("tft_accent")) hcukSetTftAccent(constrain(d["tft_accent"].as<int>(), 0, 5));
+  if (d.containsKey("brightness")) next.Brightness = constrain(d["brightness"].as<int>(), 0, 255);
+  if (d.containsKey("screen_timeout")) next.ScreenTimeout = constrain(d["screen_timeout"].as<int>(), 0, 1440);
+  if (d.containsKey("invert_colors")) next.invertColors = d["invert_colors"].as<bool>();
+  if (d.containsKey("flip_display")) next.flipDisplay = d["flip_display"].as<bool>();
+  if (d.containsKey("night_dim")) next.nightDim = d["night_dim"].as<bool>();
+  if (d.containsKey("night_brightness")) next.NightBrightness = constrain(d["night_brightness"].as<int>(), 1, 255);
+  if (d.containsKey("night_fade")) next.NightFade = constrain(d["night_fade"].as<int>(), 1, 240);
+  if (d.containsKey("timezone")) next.Timezone = constrain(d["timezone"].as<int>(), -12, 14);
+  if (const char *v = d["currency"].as<const char *>()) next.Currency = currencyFor(v).code;
+  if (d.containsKey("save_stats")) next.saveStats = d["save_stats"].as<bool>();
+  if (const char *v = d["web_password"].as<const char *>())
+  {
+    if (*v && strlen(v) <= 63) next.WebPassword = v;
+  }
+
+  if (next.PoolAddress.isEmpty())
+  {
+    sendJson(s, 400, F("{\"ok\":false,\"message\":\"Primary pool URL cannot be empty.\"}"));
+    return;
+  }
+  if (!nvMem.saveConfig(&next))
+  {
+    sendJson(s, 500, F("{\"ok\":false,\"message\":\"Could not write settings to flash.\"}"));
+    return;
+  }
+
+  const bool restart = (next.invertColors != invBefore) || (next.flipDisplay != flipBefore);
+  if (!restart)
+  {
+    requestPoolChange(next);
+    mqttSettingsChanged();
+    requestCurrencyChange(currencyFor(next.Currency).code);
+    std::lock_guard<std::mutex> lock(g_settingsMutex);
+    Settings.WebPassword = next.WebPassword;
+    Settings.WebTheme = next.WebTheme;
+    Settings.Timezone = next.Timezone;
+    Settings.saveStats = next.saveStats;
+    Settings.Brightness = next.Brightness;
+    Settings.ScreenTimeout = next.ScreenTimeout;
+    Settings.nightDim = next.nightDim;
+    Settings.NightBrightness = next.NightBrightness;
+    Settings.NightFade = next.NightFade;
+    Settings.FailbackMin = next.FailbackMin;
+    Settings.BackupEnabled = next.BackupEnabled;
+  }
+  else
+  {
+    scheduleReboot(800, true);
+  }
+
+  sendJson(s, 200, restart ? F("{\"ok\":true,\"restart\":true,\"message\":\"Saved! Restarting for display change...\"}")
+                           : F("{\"ok\":true,\"restart\":false,\"message\":\"Settings saved & applied live!\"}"));
 }
 
 // ---------------------------------------------------------- backup/restore --
 
-static void handleCss(WebServer &s)
-{
-  s.sendHeader("Cache-Control", "max-age=3600");
-  s.send_P(200, "text/css; charset=utf-8", HCUK_CSS);
-}
-
 static void handleBackup(WebServer &s)
 {
-  if (!hcukAuth(s))
-    return;
+  if (!hcukAuth(s)) return;
   TSettings c;
   {
     std::lock_guard<std::mutex> lock(g_settingsMutex);
@@ -172,6 +509,7 @@ static void handleBackup(WebServer &s)
   d[JSON_SPIFFS_KEY_POOLPORT] = c.PoolPort;
   d[JSON_SPIFFS_KEY_POOLPASS] = c.PoolPassword;
   d[JSON_SPIFFS_KEY_WALLETID] = c.BtcWallet;
+  d[JSON_SPIFFS_KEY_BACKUPENABLED] = c.BackupEnabled;
   d[JSON_SPIFFS_KEY_BACKUPPOOLURL] = c.BackupPoolAddress;
   d[JSON_SPIFFS_KEY_BACKUPPOOLPORT] = c.BackupPoolPort;
   d[JSON_SPIFFS_KEY_BACKUPPOOLPASS] = c.BackupPoolPassword;
@@ -210,13 +548,10 @@ static void handleBackup(WebServer &s)
   s.send(200, "application/json", out);
 }
 
-// Upload buffer for the restore file (small JSON, capped).
 static String s_restoreBuf;
 static bool s_restoreTooBig = false;
-#define RESTORE_MAX 6144
+#define RESTORE_MAX 8192
 
-// Apply a settings JSON (same keys as the backup / the SPIFFS config).
-// Returns empty string on success, otherwise the problem.
 static String applyBackupJson(const String &body, bool &restart)
 {
   DynamicJsonDocument d(8192);
@@ -235,6 +570,7 @@ static String applyBackupJson(const String &body, bool &restart)
   if (d.containsKey(JSON_SPIFFS_KEY_POOLPORT)) next.PoolPort = constrain(d[JSON_SPIFFS_KEY_POOLPORT].as<int>(), 1, 65535);
   if (const char *v = d[JSON_SPIFFS_KEY_POOLPASS].as<const char *>()) strlcpy(next.PoolPassword, v, sizeof(next.PoolPassword));
   if (const char *v = d[JSON_SPIFFS_KEY_WALLETID].as<const char *>()) strlcpy(next.BtcWallet, v, sizeof(next.BtcWallet));
+  if (d.containsKey(JSON_SPIFFS_KEY_BACKUPENABLED)) next.BackupEnabled = d[JSON_SPIFFS_KEY_BACKUPENABLED].as<bool>();
   if (d.containsKey(JSON_SPIFFS_KEY_BACKUPPOOLURL)) { next.BackupPoolAddress = d[JSON_SPIFFS_KEY_BACKUPPOOLURL].as<String>(); next.BackupPoolAddress.trim(); }
   if (d.containsKey(JSON_SPIFFS_KEY_BACKUPPOOLPORT)) next.BackupPoolPort = constrain(d[JSON_SPIFFS_KEY_BACKUPPOOLPORT].as<int>(), 0, 65535);
   if (const char *v = d[JSON_SPIFFS_KEY_BACKUPPOOLPASS].as<const char *>()) strlcpy(next.BackupPoolPassword, v, sizeof(next.BackupPoolPassword));
@@ -278,11 +614,8 @@ static String applyBackupJson(const String &body, bool &restart)
   restart = next.invertColors != invBefore || next.flipDisplay != flipBefore;
   if (!restart)
   {
-    // Live apply: pool fields go through the stratum task; the rest is copied
-    // here (same task rules as the settings form).
     requestPoolChange(next);
     mqttSettingsChanged();
-    // currencyFor() returns a static table entry (requestCurrencyChange keeps the pointer).
     requestCurrencyChange(currencyFor(next.Currency).code);
     std::lock_guard<std::mutex> lock(g_settingsMutex);
     Settings.WebPassword = next.WebPassword;
@@ -302,6 +635,7 @@ static String applyBackupJson(const String &body, bool &restart)
     Settings.ledBrightness = next.ledBrightness;
     Settings.ledScreenOff = next.ledScreenOff;
     Settings.FailbackMin = next.FailbackMin;
+    Settings.BackupEnabled = next.BackupEnabled;
     Settings.MqttEnabled = next.MqttEnabled;
     Settings.MqttHost = next.MqttHost;
     Settings.MqttPort = next.MqttPort;
@@ -312,74 +646,77 @@ static String applyBackupJson(const String &body, bool &restart)
   return "";
 }
 
-static void handleRestoreDone(WebServer &s)
-{
-  if (!hcukAuth(s))
-    return;
-  if (!hcukSameOrigin(s))
-  {
-    reply(s, 403, "Refused: the file was not sent from this miner's own settings page.");
-    return;
-  }
-  if (s_restoreTooBig)
-  {
-    reply(s, 400, "That file is too large to be a settings backup. Nothing was changed.");
-    return;
-  }
-  bool restart = false;
-  const String err = applyBackupJson(s_restoreBuf, restart);
-  s_restoreBuf = String();
-  if (err.length())
-  {
-    reply(s, 400, err);
-    return;
-  }
-  if (restart)
-  {
-    reply(s, 200, "Settings restored. Restarting to apply the display change&hellip;");
-    delay(800);
-    ESP.restart();
-  }
-  reply(s, 200, "Settings restored and applied. If the page password changed, log in again with the restored one.");
-}
-
 static void handleRestoreUpload(WebServer &s)
 {
   HTTPUpload &u = s.upload();
   if (u.status == UPLOAD_FILE_START)
   {
-    s_restoreBuf = String();
+    s_restoreBuf = "";
     s_restoreTooBig = false;
   }
   else if (u.status == UPLOAD_FILE_WRITE)
   {
     if (s_restoreBuf.length() + u.currentSize > RESTORE_MAX)
       s_restoreTooBig = true;
-    else if (!s_restoreTooBig)
+    else
       s_restoreBuf.concat((const char *)u.buf, u.currentSize);
   }
 }
 
-// --------------------------------------------------------------------- OTA --
+static void handleRestoreDone(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { s.send(403, "text/plain", "Forbidden"); return; }
+  if (s_restoreTooBig) { s_restoreBuf = ""; s.send(400, "text/plain", "Backup file too large."); return; }
+  bool restart = false;
+  const String err = applyBackupJson(s_restoreBuf, restart);
+  s_restoreBuf = "";
+  if (err.length()) { s.send(400, "text/plain", err); return; }
+  if (restart) scheduleReboot(800, true);
+  s.send(200, "text/plain", restart ? "Restored; restarting..." : "Restored and applied live.");
+}
 
+// ------------------------------------------------------------ power & OTA --
+
+static void handleReboot(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { sendJson(s, 403, F("{\"ok\":false}")); return; }
+  scheduleReboot(600, true);
+  sendJson(s, 200, F("{\"ok\":true}"));
+}
+
+static void handleFactoryReset(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { sendJson(s, 403, F("{\"ok\":false}")); return; }
+  nvMem.deleteConfig();
+  {
+    std::lock_guard<std::mutex> lock(s_bsMutex);
+    memset(&s_bs, 0, sizeof(s_bs));
+    s_bs.magic = BS_MAGIC;
+    s_bs.version = BS_VER;
+    flushBestSharesLocked();
+  }
+  scheduleReboot(600, false);
+  sendJson(s, 200, F("{\"ok\":true}"));
+}
+
+static bool s_otaAuthed = false;
 static bool s_otaOk = false;
 static String s_otaErr;
-static bool s_otaAuthed = false;
 
 static void handleUpdateDone(WebServer &s)
 {
-  if (!s_otaAuthed)
+  if (!hcukAuth(s)) return;
+  if (!s_otaOk)
   {
-    s.requestAuthentication();
+    s.send(400, "text/plain", s_otaErr.length() ? s_otaErr : "Update failed.");
     return;
   }
-  if (s_otaOk && !Update.hasError())
-  {
-    s.send(200, "text/plain", "Firmware updated. Restarting...");
-    delay(800);
-    ESP.restart();
-  }
-  s.send(400, "text/plain", s_otaErr.length() ? s_otaErr : String("Update failed: ") + Update.errorString());
+  s.sendHeader("Connection", "close");
+  s.send(200, "text/plain", "Update written. Restarting into the new firmware...");
+  scheduleReboot(600, true);
 }
 
 static void handleUpdateUpload(WebServer &s)
@@ -389,34 +726,22 @@ static void handleUpdateUpload(WebServer &s)
   {
     s_otaOk = false;
     s_otaErr = "";
-    s_otaAuthed = s.authenticate("admin", Settings.WebPassword.c_str());
-    if (!s_otaAuthed)
-      return;
-    if (!hcukSameOrigin(s))
-    {
-      s_otaErr = "Refused: upload not started from this miner's own settings page.";
-      return;
-    }
-    const esp_partition_t *slot = nextOtaSlot();
-    if (!slot)
-    {
-      s_otaErr = "No second app slot on this flash layout.";
-      return;
-    }
+    s_otaAuthed = s.authenticate("admin", Settings.WebPassword.c_str()) && hcukSameOrigin(s);
+    if (!s_otaAuthed) { s_otaErr = "Not authorised."; return; }
+    const esp_partition_t *slot = esp_ota_get_next_update_partition(nullptr);
+    if (!slot) { s_otaErr = "No second firmware slot on this flash layout."; return; }
     Serial.printf("[HCUKOS] OTA start: %s\n", u.filename.c_str());
     if (!Update.begin(slot->size, U_FLASH))
       s_otaErr = String("Cannot start update: ") + Update.errorString();
   }
   else if (u.status == UPLOAD_FILE_WRITE)
   {
-    if (!s_otaAuthed || s_otaErr.length())
-      return;
-    if (Update.progress() == 0 && u.currentSize > 0)
+    if (!s_otaAuthed || s_otaErr.length()) return;
+    if (u.totalSize == 0)
     {
-      // ESP image header: magic 0xE9, chip_id at byte 12 (0 = ESP32).
-      if (u.buf[0] != 0xE9)
+      if (u.currentSize < 16 || u.buf[0] != 0xE9)
       {
-        s_otaErr = "Not an ESP firmware image (bad magic). Use the app update .bin.";
+        s_otaErr = "Not an ESP32 app image (choose the *-app-update.bin file, not the factory image).";
         Update.abort();
         return;
       }
@@ -426,19 +751,15 @@ static void handleUpdateUpload(WebServer &s)
         Update.abort();
         return;
       }
-      // A merged factory image carries the bootloader at 0x1000 (0xE9 there too) and
-      // would not boot if written as an app: the app image starts with the segment table.
     }
     if (Update.write(u.buf, u.currentSize) != u.currentSize)
       s_otaErr = String("Write failed: ") + Update.errorString();
   }
   else if (u.status == UPLOAD_FILE_END)
   {
-    if (!s_otaAuthed || s_otaErr.length())
-      return;
+    if (!s_otaAuthed || s_otaErr.length()) return;
     s_otaOk = Update.end(true);
-    if (!s_otaOk)
-      s_otaErr = String("Update failed: ") + Update.errorString();
+    if (!s_otaOk) s_otaErr = String("Update failed: ") + Update.errorString();
     Serial.printf("[HCUKOS] OTA end: %s (%u bytes)\n", s_otaOk ? "ok" : "failed", (unsigned)u.totalSize);
   }
   else if (u.status == UPLOAD_FILE_ABORTED)
@@ -450,9 +771,19 @@ static void handleUpdateUpload(WebServer &s)
 
 void hcukRegisterRoutes(WebServer &server)
 {
-  server.on("/hcukos.css", HTTP_GET, [&server]() { handleCss(server); });
+  server.on("/", HTTP_GET, [&server]() { handleUi(server); });
+  server.on("/settings", HTTP_GET, [&server]() {
+    server.sendHeader("Location", "/#pools");
+    server.send(302, "text/plain", "");
+  });
+  server.on("/api/best-shares", HTTP_GET, [&server]() { handleBestSharesGet(server); });
+  server.on("/api/best-shares/reset", HTTP_POST, [&server]() { handleBestSharesReset(server); });
+  server.on("/api/config", HTTP_GET, [&server]() { handleConfigGet(server); });
+  server.on("/api/config", HTTP_POST, [&server]() { handleConfigPost(server); });
   server.on("/api/backup", HTTP_GET, [&server]() { handleBackup(server); });
   server.on("/api/restore", HTTP_POST, [&server]() { handleRestoreDone(server); }, [&server]() { handleRestoreUpload(server); });
+  server.on("/api/reboot", HTTP_POST, [&server]() { handleReboot(server); });
+  server.on("/api/factory-reset", HTTP_POST, [&server]() { handleFactoryReset(server); });
   server.on("/update", HTTP_POST, [&server]() { handleUpdateDone(server); }, [&server]() { handleUpdateUpload(server); });
 }
 

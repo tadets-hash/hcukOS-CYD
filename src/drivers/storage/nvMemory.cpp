@@ -62,6 +62,7 @@ bool nvMemory::saveConfig(TSettings* Settings)
         json[JSON_SPIFFS_KEY_SUGGESTDIFF] = Settings->SuggestDiff;
         json[JSON_SPIFFS_KEY_WEBTHEME] = Settings->WebTheme;
         json[JSON_SPIFFS_KEY_FAILBACKMIN] = Settings->FailbackMin;
+        json[JSON_SPIFFS_KEY_BACKUPENABLED] = Settings->BackupEnabled;
         json[JSON_SPIFFS_KEY_WEBPASSWORD] = Settings->WebPassword;
         json[JSON_SPIFFS_KEY_MQTTENABLED] = Settings->MqttEnabled;
         json[JSON_SPIFFS_KEY_MQTTHOST] = Settings->MqttHost;
@@ -182,6 +183,7 @@ bool nvMemory::loadConfig(TSettings* Settings)
                     }
                     Settings->WebTheme = constrain(json[JSON_SPIFFS_KEY_WEBTHEME] | DEFAULT_WEBTHEME, 0, 2);
                     Settings->FailbackMin = constrain(json[JSON_SPIFFS_KEY_FAILBACKMIN] | DEFAULT_FAILBACKMIN, 1, 1440);
+                    Settings->BackupEnabled = json.containsKey(JSON_SPIFFS_KEY_BACKUPENABLED) ? json[JSON_SPIFFS_KEY_BACKUPENABLED].as<bool>() : DEFAULT_BACKUPENABLED;
                     Settings->WebPassword = json[JSON_SPIFFS_KEY_WEBPASSWORD] | DEFAULT_WEBPASSWORD;
                     if (Settings->WebPassword.isEmpty())
                         Settings->WebPassword = DEFAULT_WEBPASSWORD;

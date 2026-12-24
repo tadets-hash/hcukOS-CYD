@@ -146,6 +146,7 @@ void updateBestDiff(double diff); // keep the best hash difficulty seen (any cor
 void addHashes(uint32_t n);        // stratum task: hashes the miners report
 uint64_t getTotalHashes();         // since the saved stats began; any task
 double getBestDiff();
+void resetBestDiff();
 void saveStat();   // write the stats to NVS now (before a planned restart / power off)
 
 typedef struct{
