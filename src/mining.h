@@ -117,6 +117,7 @@ void readPoolSettings(TSettings &s);
 bool onBackupPool(void);
 const String &activePoolAddress(void);
 int activePoolPort(void);
+void activePoolWalletCopy(char *out, size_t outSize);
 
 // Live miner state for the LAN status endpoint (/api/status).
 struct MinerStatus

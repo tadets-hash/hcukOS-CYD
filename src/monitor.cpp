@@ -4,6 +4,7 @@
 #include "HTTPClient.h"
 #include <WiFiClientSecure.h>
 #include <NTPClient.h>
+#include <sys/time.h>
 #include <WiFiUdp.h>
 #include <list>
 #include <atomic>
@@ -386,6 +387,12 @@ void getTime(unsigned long* currentHours, unsigned long* currentMinutes, unsigne
             mTriggerUpdate = millis();
             initialTime = timeClient.getEpochTime(); // Guarda la hora inicial (en segundos desde 1970)
             Serial.println("TimeClient NTPupdateTime");
+            {
+              struct timeval tv;
+              tv.tv_sec = (time_t)((int64_t)initialTime - 3600L * s_appliedTimezone);
+              tv.tv_usec = 0;
+              if (tv.tv_sec > 1700000000L) settimeofday(&tv, nullptr);
+            }
 #ifdef M5STICK_C_PLUS2
             if (plus2RtcWrite((int64_t)initialTime - 3600L * s_appliedTimezone))
                 Serial.println("On-board RTC set from NTP");

@@ -1,143 +1,152 @@
 #!/usr/bin/env node
-// Generates src/hcukosWebUi.h (gzipped PROGMEM Tabit-style Set B Web GUI for hcukOS-CYD).
+// Generates src/hcukosWebUi.h (gzipped PROGMEM HTML) for hcukOS CYD v0.1.0-beta.3.
 // Designed, directed, and hardware-tested by @HashChaserUK · Built with Grok Bot
 import fs from "node:fs";
+import path from "node:path";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import os from "node:os";
-import path from "node:path";
 
 const DONATE_QR_PATH = "M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM15 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM29 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM16 5h1v1h-1zM19 5h1v1h-1zM21 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM17 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM16 7h1v1h-1zM19 7h1v1h-1zM20 7h1v1h-1zM21 7h1v1h-1zM22 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM15 8h1v1h-1zM19 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM29 8h1v1h-1zM30 8h1v1h-1zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM20 9h1v1h-1zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM29 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM32 10h1v1h-1zM15 11h1v1h-1zM17 11h1v1h-1zM22 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM19 12h1v1h-1zM20 12h1v1h-1zM24 12h1v1h-1zM27 12h1v1h-1zM30 12h1v1h-1zM32 12h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM16 13h1v1h-1zM20 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM31 13h1v1h-1zM32 13h1v1h-1zM5 14h1v1h-1zM10 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM23 14h1v1h-1zM24 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM32 14h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM8 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM23 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM26 15h1v1h-1zM27 15h1v1h-1zM28 15h1v1h-1zM29 15h1v1h-1zM31 15h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM12 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM20 16h1v1h-1zM24 16h1v1h-1zM26 16h1v1h-1zM27 16h1v1h-1zM29 16h1v1h-1zM31 16h1v1h-1zM32 16h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM23 17h1v1h-1zM24 17h1v1h-1zM26 17h1v1h-1zM27 17h1v1h-1zM30 17h1v1h-1zM32 17h1v1h-1zM7 18h1v1h-1zM10 18h1v1h-1zM12 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM19 18h1v1h-1zM22 18h1v1h-1zM23 18h1v1h-1zM25 18h1v1h-1zM26 18h1v1h-1zM27 18h1v1h-1zM30 18h1v1h-1zM32 18h1v1h-1zM5 19h1v1h-1zM8 19h1v1h-1zM9 19h1v1h-1zM13 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM20 19h1v1h-1zM22 19h1v1h-1zM25 19h1v1h-1zM26 19h1v1h-1zM29 19h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM20 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM27 20h1v1h-1zM29 20h1v1h-1zM31 20h1v1h-1zM6 21h1v1h-1zM8 21h1v1h-1zM13 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM21 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM29 21h1v1h-1zM30 21h1v1h-1zM32 21h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM7 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM16 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM23 22h1v1h-1zM25 22h1v1h-1zM28 22h1v1h-1zM29 22h1v1h-1zM32 22h1v1h-1zM7 23h1v1h-1zM9 23h1v1h-1zM11 23h1v1h-1zM15 23h1v1h-1zM16 23h1v1h-1zM18 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM24 23h1v1h-1zM25 23h1v1h-1zM26 23h1v1h-1zM27 23h1v1h-1zM29 23h1v1h-1zM31 23h1v1h-1zM32 23h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM7 24h1v1h-1zM10 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM18 24h1v1h-1zM20 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM29 24h1v1h-1zM31 24h1v1h-1zM32 24h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM14 25h1v1h-1zM17 25h1v1h-1zM18 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM32 25h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM14 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM19 26h1v1h-1zM21 26h1v1h-1zM22 26h1v1h-1zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM32 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM14 27h1v1h-1zM15 27h1v1h-1zM17 27h1v1h-1zM19 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM29 27h1v1h-1zM31 27h1v1h-1zM4 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM14 28h1v1h-1zM16 28h1v1h-1zM17 28h1v1h-1zM19 28h1v1h-1zM20 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1zM31 28h1v1h-1zM32 28h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM7 29h1v1h-1zM8 29h1v1h-1zM10 29h1v1h-1zM13 29h1v1h-1zM19 29h1v1h-1zM20 29h1v1h-1zM21 29h1v1h-1zM25 29h1v1h-1zM28 29h1v1h-1zM29 29h1v1h-1zM32 29h1v1h-1zM4 30h1v1h-1zM6 30h1v1h-1zM7 30h1v1h-1zM8 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM14 30h1v1h-1zM16 30h1v1h-1zM17 30h1v1h-1zM18 30h1v1h-1zM19 30h1v1h-1zM20 30h1v1h-1zM23 30h1v1h-1zM24 30h1v1h-1zM28 30h1v1h-1zM29 30h1v1h-1zM30 30h1v1h-1zM31 30h1v1h-1zM32 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM13 31h1v1h-1zM19 31h1v1h-1zM20 31h1v1h-1zM29 31h1v1h-1zM4 32h1v1h-1zM5 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM9 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM15 32h1v1h-1zM18 32h1v1h-1zM20 32h1v1h-1zM22 32h1v1h-1zM24 32h1v1h-1zM27 32h1v1h-1zM29 32h1v1h-1zM32 32h1v1h-1z";
 
 const CSS = `
 :root{
-  --bg:#060b18;--bg2:#0a1224;--card:#0e1830;--card2:#132140;--line:#1e325a;
-  --txt:#e9f0ff;--mut:#8ba1c7;--cy:#00d4ff;--or:#ff8c00;--pu:#a855f7;--gn:#22c55e;--rd:#ef4444;
-  --acc:var(--or);--acc2:#ffc44d;--sh:0 8px 24px rgba(0,0,0,.35)
+  --bg:#0b1020;--bg2:#111933;--card:#141e3a;--card2:#192547;--bd:rgba(255,255,255,.09);
+  --tx:#edf2ff;--mut:#8fa0c8;--cy:#00d4ff;--tl:#2dd4bf;--pu:#9d6bff;--or:#f7931a;--gn:#22c55e;--rd:#ef4444;
+  --sh:0 8px 28px rgba(0,0,0,.35);--r:14px;
 }
-body.t1{
-  --bg:#05060f;--bg2:#090b1a;--card:#0d1026;--card2:#14193a;--line:#2a3166;
-  --txt:#eafcff;--mut:#8e9cd4;--acc:var(--cy);--acc2:#ff54be
-}
-body.t2{
-  --bg:#f2f5fb;--bg2:#e8eef8;--card:#ffffff;--card2:#f3f6fc;--line:#cfd9ea;
-  --txt:#121e36;--mut:#566685;--acc:#d97706;--acc2:#b45309;--sh:0 6px 18px rgba(15,23,42,.08)
-}
+body.t1{--bg:#06070d;--bg2:#0d1021;--card:#11152c;--card2:#171d3d;--cy:#00f5d4;--pu:#c77dff;--or:#ff9e00;--bd:rgba(0,245,212,.16)}
+body.t2{--bg:#eef2f8;--bg2:#e3e9f4;--card:#ffffff;--card2:#f6f8fc;--bd:rgba(15,23,42,.1);--tx:#0f172a;--mut:#556583;--cy:#0284c7;--tl:#0d9488;--pu:#7c3aed;--or:#d97706;--gn:#16a34a;--rd:#dc2626;--sh:0 6px 20px rgba(15,23,42,.08)}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,rgba(0,212,255,.08),transparent 55%),radial-gradient(900px 500px at 95% 0%,rgba(168,85,247,.08),transparent 50%),var(--bg);color:var(--txt);font:14px/1.48 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;min-height:100vh}
-body.t2{background:var(--bg)}
-.wrap{max-width:1040px;margin:0 auto;padding:12px 14px 36px}
-header.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0 12px;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:9px}
-.logo{width:36px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--or),#ffc44d);color:#090e1c;font-weight:900;font-size:20px;box-shadow:0 0 18px rgba(255,140,0,.28)}
-.btitle{font-size:19px;font-weight:800;letter-spacing:.3px;line-height:1.1}
-.btitle b{color:var(--cy)}
-.bsub{font-size:11px;color:var(--mut);letter-spacing:.4px}
-.pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
-.pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--txt);display:inline-flex;align-items:center;gap:5px}
-.pill.cy{border-color:rgba(0,212,255,.5);color:var(--cy)}
-.pill.or{border-color:rgba(255,140,0,.55);color:var(--or)}
-.pill.pu{border-color:rgba(168,85,247,.55);color:var(--pu)}
-.pill.gn{border-color:rgba(34,197,94,.55);color:var(--gn)}
-.pill.rd{border-color:rgba(239,68,68,.55);color:var(--rd)}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--mut);display:inline-block}
+html,body{margin:0;padding:0;background:radial-gradient(1200px 600px at 10% -10%,rgba(45,212,191,.10),transparent 60%),radial-gradient(900px 500px at 100% 0%,rgba(157,107,255,.10),transparent 55%),var(--bg);color:var(--tx);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+a{color:var(--tl);text-decoration:none}
+.wrap{max-width:1120px;margin:0 auto;padding:14px 14px 44px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:var(--card);border:1px solid var(--bd);border-radius:var(--r);box-shadow:var(--sh);margin-bottom:12px}
+.brand{display:flex;align-items:center;gap:11px}
+.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--or),#ef3b4d);display:grid;place-items:center;font-weight:900;color:#fff;font-size:18px;box-shadow:0 4px 14px rgba(247,147,26,.35)}
+.btitle{font-size:19px;font-weight:900;letter-spacing:-.2px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.wm{font-weight:900;letter-spacing:-.3px}
+.wm-hc{color:#ffffff}
+body.t2 .wm-hc{color:#0f172a}
+.wm-uk{color:#ef3b4d}
+.wm-os{color:#2dd4bf}
+.wm-tag{font-size:12px;font-weight:800;color:var(--or);background:rgba(247,147,26,.14);border:1px solid rgba(247,147,26,.35);padding:2px 8px;border-radius:999px}
+.bsub{font-size:11.5px;color:var(--mut)}
+.pills{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--card2);border:1px solid var(--bd);color:var(--tx)}
+.pill.gn{color:var(--gn);border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.1)}
+.pill.or{color:var(--or);border-color:rgba(247,147,26,.4);background:rgba(247,147,26,.12)}
+.pill.cy{color:var(--cy);border-color:rgba(0,212,255,.35);background:rgba(0,212,255,.1)}
+.pill.tl{color:var(--tl);border-color:rgba(45,212,191,.4);background:rgba(45,212,191,.12)}
+.pill.pu{color:var(--pu);border-color:rgba(157,107,255,.35);background:rgba(157,107,255,.1)}
+.pill.rd{color:var(--rd);border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.12)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
 .dot.ok{background:var(--gn);box-shadow:0 0 8px var(--gn)}
 .dot.warn{background:var(--or);box-shadow:0 0 8px var(--or)}
-.dot.bad{background:var(--rd);box-shadow:0 0 8px var(--rd)}
-nav.tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 0 14px;scrollbar-width:none}
-nav.tabs::-webkit-scrollbar{display:none}
-.tab{border:1px solid var(--line);background:var(--card);color:var(--mut);padding:8px 14px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap;transition:.15s;display:inline-flex;align-items:center;gap:6px}
-.tab:hover{color:var(--txt);border-color:rgba(0,212,255,.45)}
-.tab.on{background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(168,85,247,.14));border-color:var(--cy);color:var(--txt);box-shadow:0 0 0 1px rgba(0,212,255,.2)}
+.dot.bad{background:var(--rd)}
+nav.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:13px;background:var(--card);padding:6px;border-radius:var(--r);border:1px solid var(--bd)}
+.tab{flex:1 1 auto;min-width:92px;padding:9px 12px;border:0;border-radius:10px;background:transparent;color:var(--mut);font-weight:700;font-size:13px;cursor:pointer;transition:.16s;text-align:center}
+.tab:hover{color:var(--tx);background:rgba(255,255,255,.04)}
+.tab.on{background:linear-gradient(135deg,rgba(45,212,191,.2),rgba(157,107,255,.18));color:var(--tx);box-shadow:inset 0 0 0 1px rgba(45,212,191,.4)}
 .pane{display:none}.pane.on{display:block}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 16px;margin-bottom:13px;box-shadow:var(--sh);position:relative;overflow:hidden}
-.card.ac-cy{border-top:2px solid var(--cy)}
-.card.ac-or{border-top:2px solid var(--or)}
-.card.ac-pu{border-top:2px solid var(--pu)}
-.card.ac-gn{border-top:2px solid var(--gn)}
-.ch{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-.ct{font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.9px;color:var(--mut)}
-.ct b{color:var(--cy)}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;margin-bottom:12px;border:1px solid rgba(247,147,26,.45);background:rgba(247,147,26,.11);font-size:12.5px}
+.banner.warn{border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.11)}
+.bclose{background:transparent;border:1px solid rgba(255,255,255,.22);color:var(--tx);width:26px;height:26px;border-radius:8px;cursor:pointer;font-size:16px;line-height:1;display:grid;place-items:center;flex-shrink:0}
+.bclose:hover{background:rgba(255,255,255,.1)}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
-.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
-@media(max-width:780px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.g2{grid-template-columns:1fr}}
-@media(max-width:460px){.g3{grid-template-columns:1fr}}
-.stat{background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:11px 12px}
-.sl{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--mut);font-weight:700}
-.sv{font-size:21px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums;line-height:1.15}
-.sv.cy{color:var(--cy)}.sv.or{color:var(--or)}.sv.pu{color:var(--pu)}.sv.gn{color:var(--gn)}.sv.rd{color:var(--rd)}
-.ss{font-size:11.5px;color:var(--mut);margin-top:3px}
-.hero{display:grid;grid-template-columns:minmax(200px,260px) 1fr;gap:14px;align-items:center}
-@media(max-width:680px){.hero{grid-template-columns:1fr}}
-.hr-big{font-size:40px;font-weight:900;letter-spacing:-.5px;font-variant-numeric:tabular-nums;line-height:1;background:linear-gradient(90deg,var(--cy),var(--pu));-webkit-background-clip:text;background-clip:text;color:transparent}
-.hr-unit{font-size:16px;font-weight:800;color:var(--mut);margin-left:4px}
+@media(max-width:860px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.g2,.g3{grid-template-columns:1fr}.tab{min-width:74px;padding:8px 8px;font-size:12px}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:15px;box-shadow:var(--sh);margin-bottom:13px;position:relative;overflow:hidden}
+.card.ac-cy{border-top:2px solid var(--cy)}.card.ac-tl{border-top:2px solid var(--tl)}.card.ac-pu{border-top:2px solid var(--pu)}.card.ac-or{border-top:2px solid var(--or)}.card.ac-gn{border-top:2px solid var(--gn)}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:11px;flex-wrap:wrap}
+.ct{font-size:13.5px;font-weight:800;letter-spacing:.2px;text-transform:uppercase;color:var(--mut)}
+.ct b{color:var(--tx)}
+.hero{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:center}
+@media(max-width:700px){.hero{grid-template-columns:1fr}}
+.hr-big{font-size:44px;font-weight:900;line-height:1.05;letter-spacing:-1px;background:linear-gradient(90deg,var(--tl),var(--cy),var(--pu));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hr-unit{font-size:17px;font-weight:700;color:var(--mut);margin-left:5px}
 .spark{width:100%;height:78px;display:block}
-.banner{background:linear-gradient(135deg,rgba(255,140,0,.13),rgba(168,85,247,.1));border:1px solid rgba(255,140,0,.45);border-radius:12px;padding:10px 13px;margin-bottom:13px;font-size:13px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.banner.warn{border-color:rgba(239,68,68,.55);background:rgba(239,68,68,.1)}
+.stat{background:var(--card2);border:1px solid var(--bd);border-radius:12px;padding:11px 13px;transition:.2s}
+.stat.dim{opacity:.42;filter:saturate(.4)}
+.stat.lit-all{border-color:rgba(247,147,26,.45);background:linear-gradient(135deg,rgba(247,147,26,.12),var(--card2))}
+.stat.lit{border-color:rgba(45,212,191,.38)}
+.sl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.45px;color:var(--mut)}
+.sv{font-size:21px;font-weight:800;margin-top:3px;word-break:break-word}
+.ss{font-size:11.5px;color:var(--mut);margin-top:2px}
+.sv.cy{color:var(--cy)}.sv.tl{color:var(--tl)}.sv.pu{color:var(--pu)}.sv.or{color:var(--or)}.sv.gn{color:var(--gn)}
+.pool-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.plink{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(45,212,191,.14);border:1px solid rgba(45,212,191,.4);color:var(--tl);transition:.15s}
+.plink:hover{background:rgba(45,212,191,.24);color:#fff}
 .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
 @media(max-width:640px){.fgrid{grid-template-columns:1fr}}
 .fld{display:flex;flex-direction:column;gap:4px}
 .fld.full{grid-column:1/-1}
 .fld label{font-size:12px;font-weight:700;color:var(--mut)}
-input[type=text],input[type=number],input[type=password],select,input[type=file]{
-  width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--line);
-  background:var(--bg2);color:var(--txt);font:inherit;outline:none;transition:.15s
-}
-input:focus,select:focus{border-color:var(--cy);box-shadow:0 0 0 2px rgba(0,212,255,.16)}
-input[type=range]{width:100%;accent-color:var(--cy)}
+input[type=text],input[type=password],input[type=number],input[type=time],select,input[type=file]{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--bd);background:var(--bg2);color:var(--tx);font:13.5px inherit;outline:none;transition:.15s}
+input:focus,select:focus{border-color:var(--tl);box-shadow:0 0 0 3px rgba(45,212,191,.15)}
+input[type=range]{width:100%;accent-color:var(--tl)}
 /* Sleek slider-pill toggle */
-.trow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card2);border:1px solid var(--line)}
-.trow .tl{font-size:13px;font-weight:600}.trow .ts{font-size:11.5px;color:var(--mut)}
-.sw{position:relative;display:inline-block;width:42px;height:24px;flex:0 0 42px;cursor:pointer}
+.trow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;background:var(--card2);border:1px solid var(--bd);border-radius:11px}
+.trow .tl{font-weight:700;font-size:13px}.trow .ts{font-size:11.5px;color:var(--mut)}
+.sw{position:relative;display:inline-block;width:44px;height:24px;flex-shrink:0}
 .sw input{opacity:0;width:0;height:0;position:absolute}
-.sw span{position:absolute;inset:0;background:var(--bg2);border:1px solid var(--line);border-radius:999px;transition:.18s}
-.sw span:before{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;border-radius:50%;background:var(--mut);transition:.18s}
-.sw input:checked+span{background:rgba(0,212,255,.22);border-color:var(--cy)}
-.sw input:checked+span:before{transform:translateX(18px);background:var(--cy);box-shadow:0 0 8px rgba(0,212,255,.6)}
+.sw span{position:absolute;inset:0;background:rgba(143,160,200,.28);border-radius:999px;cursor:pointer;transition:.2s;border:1px solid var(--bd)}
+.sw span:before{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 2px 5px rgba(0,0,0,.3)}
+.sw input:checked+span{background:linear-gradient(135deg,var(--tl),var(--cy));border-color:transparent}
+.sw input:checked+span:before{transform:translateX(20px)}
 /* Neat centred checkbox */
-.chk{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;user-select:none}
-.chk input{appearance:none;-webkit-appearance:none;width:18px;height:18px;margin:0;border-radius:5px;border:1.5px solid var(--line);background:var(--bg2);display:grid;place-content:center;cursor:pointer;transition:.15s;flex:0 0 18px}
-.chk input:checked{background:var(--cy);border-color:var(--cy)}
-.chk input:checked:after{content:"";width:5px;height:9px;border:solid #06101e;border-width:0 2.2px 2.2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+input[type=checkbox].chk{appearance:none;-webkit-appearance:none;width:18px;height:18px;border-radius:5px;border:1.5px solid var(--mut);background:var(--bg2);display:inline-grid;place-content:center;cursor:pointer;vertical-align:middle;margin:0}
+input[type=checkbox].chk:checked{background:var(--tl);border-color:var(--tl)}
+input[type=checkbox].chk:checked:after{content:"";width:5px;height:9px;border:solid #04131c;border-width:0 2.2px 2.2px 0;transform:rotate(45deg);margin-top:-2px}
 /* Buttons */
-.btn{border:0;border-radius:9px;padding:8px 14px;font:700 13px/1.2 inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:.15s;text-decoration:none}
-.btn.pri{background:linear-gradient(135deg,var(--cy),#38bdf8);color:#06101e}
-.btn.or{background:linear-gradient(135deg,var(--or),#ffb830);color:#0c0f18}
-.btn.pu{background:linear-gradient(135deg,var(--pu),#c084fc);color:#0c0818}
-.btn.sec{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
-.btn.bad{background:rgba(239,68,68,.16);color:#ff7b86;border:1px solid rgba(239,68,68,.45)}
-.btn:hover{filter:brightness(1.08)}.btn:disabled{opacity:.5;cursor:not-allowed}
-.brow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
-/* Tables & Milestones */
-.tbl{width:100%;border-collapse:collapse;font-size:13px}
-.tbl th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--mut);padding:7px 8px;border-bottom:1px solid var(--line)}
-.tbl td{padding:8px;border-bottom:1px solid rgba(30,50,90,.45);font-variant-numeric:tabular-nums}
-.tbl tr:last-child td{border-bottom:0}
-.ms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:7px;margin-top:8px}
-.ms{border:1px solid var(--line);background:var(--card2);border-radius:9px;padding:7px 6px;text-align:center;font-size:12px;font-weight:800;color:var(--mut)}
-.ms.hit{border-color:rgba(34,197,94,.6);background:rgba(34,197,94,.12);color:var(--gn)}
-.ms small{display:block;font-size:10px;font-weight:600;opacity:.8}
-.pbar{height:8px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);overflow:hidden;margin-top:8px}
-.pbar>i{display:block;height:100%;background:linear-gradient(90deg,var(--cy),var(--pu),var(--or));transition:width .3s}
+.brow{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.btn{padding:9px 15px;border:0;border-radius:10px;font:700 13px inherit;cursor:pointer;transition:.16s;display:inline-flex;align-items:center;gap:6px}
+.btn.pri{background:linear-gradient(135deg,var(--tl),var(--cy));color:#04131c}
+.btn.pu{background:linear-gradient(135deg,var(--pu),#7c3aed);color:#fff}
+.btn.or{background:linear-gradient(135deg,var(--or),#ea580c);color:#fff}
+.btn.sec{background:var(--card2);color:var(--tx);border:1px solid var(--bd)}
+.btn.bad{background:rgba(239,68,68,.16);color:var(--rd);border:1px solid rgba(239,68,68,.4)}
+.btn.sm{padding:6px 11px;font-size:12px}
+.btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+/* Tables & Milestones & 31d SVG */
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th,.tbl td{padding:8px 9px;border-bottom:1px solid var(--bd);text-align:left}
+.tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.45px;color:var(--mut)}
+.pbar{height:9px;background:var(--bg2);border-radius:999px;overflow:hidden;border:1px solid var(--bd);margin:8px 0}
+.pbar>i{display:block;height:100%;background:linear-gradient(90deg,var(--tl),var(--cy),var(--pu),var(--or));transition:width .35s}
+.ms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:9px}
+.ms{padding:7px 8px;border-radius:10px;border:1px solid var(--bd);background:var(--card2);text-align:center;font-size:11.5px;font-weight:800;color:var(--mut)}
+.ms.hit{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.12);color:var(--gn)}
+.ms small{display:block;font-weight:600;font-size:10px;opacity:.8}
+.svg31{width:100%;height:155px;display:block;user-select:none}
+.svg31 rect.bar{cursor:pointer;transition:opacity .15s}
+.svg31 rect.bar:hover{opacity:.82}
 /* Swarm */
-.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:12px;margin-top:12px}
-.sw-card{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
-.sw-card.on{border-left:3px solid var(--gn)}.sw-card.off{border-left:3px solid var(--rd);opacity:.78}
-.sw-kv{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:12px}
-.sw-kv b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:12px;margin-top:12px}
+.sw-card{background:var(--card2);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.sw-card.off{opacity:.65}
+.sw-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px}
+.sw-ip{font-weight:800;font-size:13.5px}
 /* Coffee card */
 .coffee{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.coffee-qr{width:118px;height:118px;border-radius:10px;flex:0 0 118px;border:2px solid rgba(255,140,0,.45);background:#fff}
-.coffee-addr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
-.coffee-addr code{background:var(--bg2);border:1px solid var(--line);padding:5px 9px;border-radius:8px;font-size:12.5px;color:var(--or);word-break:break-all}
+.coffee-qr{width:112px;height:112px;background:#fff;padding:6px;border-radius:10px;flex-shrink:0}
+.coffee-addr{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.coffee-addr code{padding:6px 9px;border-radius:8px;background:var(--bg2);border:1px solid var(--bd);font-size:12px;word-break:break-all}
+/* Celebrations overlay */
+#celFx{position:fixed;inset:0;pointer-events:none;z-index:999;overflow:hidden}
+@keyframes celRing{0%{transform:translate(-50%,-50%) scale(.2);opacity:.95}100%{transform:translate(-50%,-50%) scale(3.2);opacity:0}}
+@keyframes celStar{0%{transform:translate(-15vw,10vh) rotate(12deg);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translate(115vw,42vh) rotate(12deg);opacity:0}}
+.cel-ring{position:fixed;left:50%;top:45%;width:180px;height:180px;border-radius:50%;border:5px solid #f7931a;box-shadow:0 0 36px #f7931a,inset 0 0 24px #fbbf24;animation:celRing 1.3s ease-out forwards}
+.cel-star{position:fixed;left:0;top:0;width:160px;height:5px;border-radius:99px;background:linear-gradient(90deg,transparent,#f7931a,#fde68a,#fff);box-shadow:0 0 18px #f7931a;animation:celStar 1.35s ease-in-out forwards}
 /* Toast */
-#toast{position:fixed;bottom:16px;right:16px;z-index:99;padding:10px 15px;border-radius:10px;font-weight:700;font-size:13px;background:var(--card2);border:1px solid var(--cy);color:var(--txt);box-shadow:var(--sh);opacity:0;pointer-events:none;transition:.2s;max-width:340px}
-#toast.show{opacity:1}
-#toast.err{border-color:var(--rd);color:#ff9aa3}
-.hint{font-size:12px;color:var(--mut);margin:5px 0 0}
-footer.ft{margin-top:20px;text-align:center;color:var(--mut);font-size:12px;line-height:1.7}
-footer.ft b{color:var(--txt)}
+#toast{position:fixed;right:16px;bottom:16px;padding:11px 16px;border-radius:11px;background:var(--card);border:1px solid var(--tl);color:var(--tx);box-shadow:var(--sh);font-weight:700;font-size:13px;opacity:0;pointer-events:none;transform:translateY(10px);transition:.22s;z-index:99}
+#toast.show{opacity:1;transform:translateY(0)}
+#toast.err{border-color:var(--rd);color:var(--rd)}
+.hint{font-size:11.5px;color:var(--mut);margin-top:6px}
+.ft{text-align:center;color:var(--mut);font-size:11.5px;margin-top:18px}
 .hide{display:none!important}
 `;
 
@@ -147,12 +156,15 @@ const HTML_BODY = `
     <div class="brand">
       <span class="logo">&#8383;</span>
       <div>
-        <div class="btitle">hcuk<b>OS</b> <span style="font-size:12px;color:var(--or);font-weight:800">CYD</span></div>
+        <div class="btitle">
+          <span class="wm"><span class="wm-hc">hc</span><span class="wm-uk">uk</span><span class="wm-os">OS</span></span>
+          <span class="wm-tag" id="hdrDev">CYD</span>
+        </div>
         <div class="bsub" id="hdrSub">ESP32 Solo Miner</div>
       </div>
     </div>
     <div class="pills">
-      <span class="pill cy" id="pBoard">--</span>
+      <span class="pill tl" id="pBoard">--</span>
       <span class="pill pu" id="pVer">--</span>
       <span class="pill" id="pLive"><span class="dot" id="liveDot"></span><span id="liveTxt">Connecting</span></span>
     </div>
@@ -172,11 +184,12 @@ const HTML_BODY = `
   </div>
   <div id="pwBanner" class="banner warn hide">
     <span>&#9888;&#65039; Default web password (<code>MineYourCoins</code>) is still active. Change it on the <b>System</b> tab.</span>
+    <button class="bclose" id="btnDismissPw" title="Dismiss banner" aria-label="Dismiss default password banner" onclick="dismissPwBanner()">&times;</button>
   </div>
 
   <!-- DASHBOARD -->
   <section class="pane on" id="pane-dash">
-    <div class="card ac-cy">
+    <div class="card ac-tl">
       <div class="ch">
         <span class="ct">Live <b>Hashrate</b></span>
         <div class="pills">
@@ -188,13 +201,16 @@ const HTML_BODY = `
         <div>
           <div><span class="hr-big" id="dKh">--</span><span class="hr-unit">kH/s</span></div>
           <div class="ss" id="dAvg">Avg since boot: -- kH/s</div>
-          <div class="ss" id="dPoolHost">Pool: --</div>
+          <div class="pool-row">
+            <span class="ss" id="dPoolHost" style="margin:0">Pool: --</span>
+            <a id="dPoolLink" class="plink hide" href="#" target="_blank" rel="noopener noreferrer">Wallet Stats &#8599;</a>
+          </div>
         </div>
         <div>
           <svg class="spark" id="spark" viewBox="0 0 360 78" preserveAspectRatio="none">
-            <defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00d4ff" stop-opacity=".35"/><stop offset="100%" stop-color="#00d4ff" stop-opacity="0"/></linearGradient></defs>
+            <defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2dd4bf" stop-opacity=".35"/><stop offset="100%" stop-color="#2dd4bf" stop-opacity="0"/></linearGradient></defs>
             <path id="spArea" fill="url(#sg)" d=""/>
-            <path id="spLine" fill="none" stroke="#00d4ff" stroke-width="2" d=""/>
+            <path id="spLine" fill="none" stroke="#2dd4bf" stroke-width="2" d=""/>
           </svg>
           <div class="ss" style="display:flex;justify-content:space-between"><span id="spMin">Min --</span><span id="spMax">Max --</span></div>
         </div>
@@ -203,7 +219,7 @@ const HTML_BODY = `
 
     <div class="g4">
       <div class="stat"><div class="sl">Shares Accepted</div><div class="sv gn" id="dAcc">0</div><div class="ss" id="dRej">Rejected: 0 (0.0%)</div></div>
-      <div class="stat"><div class="sl">Session Best Diff</div><div class="sv cy" id="dSBest">0</div><div class="ss" id="dABest">All-time: 0</div></div>
+      <div class="stat"><div class="sl">Session Best Diff</div><div class="sv tl" id="dSBest">0</div><div class="ss" id="dABest">All-time: 0</div></div>
       <div class="stat"><div class="sl">Blocks Found</div><div class="sv or" id="dBlk">0</div><div class="ss" id="dSh32">32-bit shares: 0</div></div>
       <div class="stat"><div class="sl">Pool Difficulty</div><div class="sv pu" id="dDiff">--</div><div class="ss" id="dTmpl">Templates: 0</div></div>
     </div>
@@ -212,7 +228,7 @@ const HTML_BODY = `
       <div class="stat"><div class="sl">Uptime</div><div class="sv" id="dUp">--</div><div class="ss" id="dMHash">Total: 0 MH</div></div>
       <div class="stat"><div class="sl">Wi-Fi &amp; IP</div><div class="sv" style="font-size:17px" id="dIp">--</div><div class="ss" id="dWifi">RSSI: -- dBm</div></div>
       <div class="stat"><div class="sl">Free Heap</div><div class="sv" id="dHeap">--</div><div class="ss" id="dMinHeap">Min free: --</div></div>
-      <div class="stat"><div class="sl">Bitcoin Network</div><div class="sv" style="font-size:17px" id="dBtc">--</div><div class="ss" id="dHgt">Height: --</div></div>
+      <div class="stat"><div class="sl">BTC Price &amp; Tip</div><div class="sv or" id="dBtc">--</div><div class="ss" id="dHgt">Height: --</div></div>
     </div>
   </section>
 
@@ -246,13 +262,13 @@ const HTML_BODY = `
       </div>
 
       <div class="g2">
-        <div class="card ac-cy">
-          <div class="ch"><span class="ct"><b>Primary</b> Pool</span><span class="pill cy">Slot 1</span></div>
+        <div class="card ac-tl">
+          <div class="ch"><span class="ct"><b>Primary</b> Pool</span><span class="pill tl">Slot 1</span></div>
           <div class="fgrid">
             <div class="fld full"><label for="cPUrl">Pool Host / URL</label><input type="text" id="cPUrl" placeholder="stratum.directpool.io"></div>
             <div class="fld"><label for="cPPort">Port</label><input type="number" id="cPPort" min="1" max="65535" value="3333"></div>
             <div class="fld"><label for="cPPass">Password</label><input type="text" id="cPPass" value="x"></div>
-            <div class="fld full"><label for="cPWal">BTC Address / Worker</label><input type="text" id="cPWal" maxlength="79" placeholder="bc1q....worker"></div>
+            <div class="fld full"><label for="cPWal">BTC Address / Worker</label><input type="text" id="cPWal" maxlength="79" placeholder="bc1q....worker (omit .worker to use Device Name)"></div>
           </div>
         </div>
 
@@ -267,6 +283,14 @@ const HTML_BODY = `
         </div>
       </div>
 
+      <div class="card ac-cy">
+        <div class="ch"><span class="ct">Pool-Wallet <b>Quick Link</b> Override</span><span class="pill cy">Optional</span></div>
+        <div class="fld">
+          <label for="cCustomPoolUrl">Custom Pool Dashboard URL (use <code>{address}</code> for active wallet without .worker)</label>
+          <input type="text" id="cCustomPoolUrl" maxlength="160" placeholder="Leave empty for built-in auto-map (DirectPool, Mineshop, hcukPOOL, Paperclip, HarloLabs, CKPool, DATUM...)">
+        </div>
+      </div>
+
       <div class="brow">
         <button class="btn pri" id="btnSavePools" onclick="savePools()">Save Pool Settings</button>
         <span class="hint" style="margin:0">Applies live without rebooting the miner.</span>
@@ -277,13 +301,39 @@ const HTML_BODY = `
   <!-- BEST SHARES -->
   <section class="pane" id="pane-best">
     <div class="g4">
-      <div class="stat"><div class="sl">Session Best</div><div class="sv cy" id="bsSess">0</div><div class="ss">Since last boot</div></div>
-      <div class="stat"><div class="sl">All-Time Best</div><div class="sv pu" id="bsAll">0</div><div class="ss">Persisted in flash</div></div>
-      <div class="stat"><div class="sl">24h / 7d Best</div><div class="sv or" id="bsWin">0</div><div class="ss" id="bsWinSub">7d: 0</div></div>
+      <div class="stat lit-all"><div class="sl">All-Time Best</div><div class="sv or" id="bsAll">0</div><div class="ss" id="bsAllTs">Persisted in flash</div></div>
+      <div class="stat lit"><div class="sl">Session Best</div><div class="sv tl" id="bsSess">0</div><div class="ss" id="bsSessTs">Since last boot</div></div>
       <div class="stat"><div class="sl">Blocks Found</div><div class="sv gn" id="bsBlk">0</div><div class="ss" id="bsBlkSub">Session: 0</div></div>
+      <div class="stat"><div class="sl">NTP Clock &amp; History</div><div class="sv pu" id="bsHistDays">Day 1</div><div class="ss" id="bsClockBadge">Waiting for NTP</div></div>
     </div>
 
-    <div class="card ac-gn" style="margin-top:13px">
+    <div class="card ac-tl" style="margin-top:13px">
+      <div class="ch">
+        <span class="ct">Rolling <b>Best Shares</b> Windows</span>
+        <span class="pill tl" id="bsRollSub">Stepped highlight</span>
+      </div>
+      <div class="g4" id="bsRollGrid">
+        <div class="stat lit" id="rc1d"><div class="sl">1D / 24H</div><div class="sv tl" id="rv1d">0</div><div class="ss">Active Day 1+</div></div>
+        <div class="stat dim" id="rc7d"><div class="sl">7D Best</div><div class="sv cy" id="rv7d">0</div><div class="ss">Active Day 2+</div></div>
+        <div class="stat dim" id="rc30d"><div class="sl">30D Best</div><div class="sv pu" id="rv30d">0</div><div class="ss">Active Day 8+</div></div>
+        <div class="stat dim" id="rc60d"><div class="sl">60D Best</div><div class="sv" id="rv60d">0</div><div class="ss">Active Day 31+</div></div>
+        <div class="stat dim" id="rc90d"><div class="sl">90D Best</div><div class="sv" id="rv90d">0</div><div class="ss">Active Day 61+</div></div>
+        <div class="stat dim" id="rc180d"><div class="sl">180D Best</div><div class="sv" id="rv180d">0</div><div class="ss">Active Day 91+</div></div>
+        <div class="stat dim" id="rc365d"><div class="sl">365D Best</div><div class="sv" id="rv365d">0</div><div class="ss">Active Day 181+</div></div>
+        <div class="stat lit-all" id="rcAll"><div class="sl">All-Time Best</div><div class="sv or" id="rvAll">0</div><div class="ss">Always highlighted</div></div>
+      </div>
+    </div>
+
+    <div class="card ac-or">
+      <div class="ch">
+        <span class="ct">31-Day Daily <b>Best Shares</b> (Log Scale)</span>
+        <span class="pill or" id="bsBarReadout">Tap or hover a day</span>
+      </div>
+      <svg class="svg31" id="bsSvg31" viewBox="0 0 620 155" preserveAspectRatio="none" role="img" aria-label="31-day daily best shares chart"></svg>
+      <div class="ss" style="display:flex;justify-content:space-between;margin-top:4px"><span id="bs31Start">--</span><span id="bs31Peak">31d Peak: --</span><span id="bs31End">Today (UTC)</span></div>
+    </div>
+
+    <div class="card ac-gn">
       <div class="ch"><span class="ct">Difficulty <b>Milestones</b></span><span class="pill gn" id="bsNextMs">Next: --</span></div>
       <div class="pbar"><i id="bsBar" style="width:0%"></i></div>
       <div class="ms-grid" id="msGrid"></div>
@@ -298,7 +348,7 @@ const HTML_BODY = `
       </div>
       <div style="overflow-x:auto">
         <table class="tbl">
-          <thead><tr><th>#</th><th>Difficulty</th><th>Pool</th><th>Time / Uptime</th><th>Type</th></tr></thead>
+          <thead><tr><th>#</th><th>Difficulty</th><th>Pool</th><th>Date &amp; Time</th><th>Type</th></tr></thead>
           <tbody id="bsRows"><tr><td colspan="5" style="color:var(--mut)">No shares recorded yet.</td></tr></tbody>
         </table>
       </div>
@@ -307,22 +357,26 @@ const HTML_BODY = `
 
   <!-- SWARM -->
   <section class="pane" id="pane-swarm">
-    <div class="card ac-cy">
-      <div class="ch"><span class="ct">CYD / ESP32 <b>Swarm Fleet</b></span><span class="pill cy">Browser-Polled &middot; 0 B ESP32 RAM</span></div>
-      <div class="g4">
-        <div class="stat"><div class="sl">Miners Online</div><div class="sv gn" id="swOn">0 / 0</div></div>
-        <div class="stat"><div class="sl">Combined Hashrate</div><div class="sv cy" id="swKh">0 kH/s</div></div>
+    <div class="card ac-tl">
+      <div class="ch">
+        <span class="ct">CYD &amp; ESP32 <b>Swarm</b></span>
+        <span class="pill tl">Browser-Polled &middot; 0 ESP32 RAM</span>
+      </div>
+      <div class="g4" style="margin-bottom:12px">
+        <div class="stat"><div class="sl">Combined Hashrate</div><div class="sv tl" id="swKh">0.0 kH/s</div></div>
+        <div class="stat"><div class="sl">Online Miners</div><div class="sv gn" id="swOn">0 / 0</div></div>
         <div class="stat"><div class="sl">Total Shares</div><div class="sv pu" id="swSh">0</div></div>
         <div class="stat"><div class="sl">Fleet Best Diff</div><div class="sv or" id="swBest">0</div></div>
       </div>
-      <div class="brow" style="margin-top:14px">
-        <input type="text" id="swIp" placeholder="LAN IP (e.g. 192.168.50.12)" style="max-width:220px">
-        <input type="text" id="swLbl" placeholder="Label (e.g. CYD01)" style="max-width:180px">
+      <div class="fgrid">
+        <div class="fld"><label for="swIp">Miner LAN IP (e.g. 192.168.50.12)</label><input type="text" id="swIp" placeholder="192.168.50.12"></div>
+        <div class="fld"><label for="swLbl">Label (optional)</label><input type="text" id="swLbl" placeholder="Bennu / CYD01"></div>
+      </div>
+      <div class="brow">
         <button class="btn pri" onclick="addSwarm()">Add Miner</button>
         <button class="btn sec" onclick="addSelfSwarm()">Add This Miner</button>
         <button class="btn sec" onclick="pollSwarm()">Refresh Now</button>
       </div>
-      <p class="hint">Saved in browser storage and automatically included in Settings Backup / Restore JSON.</p>
       <div class="sw-grid" id="swGrid"></div>
     </div>
   </section>
@@ -331,11 +385,11 @@ const HTML_BODY = `
   <section class="pane" id="pane-disp">
     <div id="dispHeadless" class="card ac-pu hide">
       <div class="ch"><span class="ct">Headless <b>ESP32</b></span></div>
-      <p style="margin:0;color:var(--mut)">This firmware build is for a headless bare ESP32 board (no TFT LCD). Display controls do not apply.</p>
+      <p style="margin:0;color:var(--mut)">This firmware build is for a headless bare ESP32 board (no TFT LCD). Use the <b>System</b> tab for the Onboard Status LED toggle.</p>
     </div>
     <div id="dispBody">
       <div class="card ac-or">
-        <div class="ch"><span class="ct">2.8&quot; TFT <b>Display Controls</b></span></div>
+        <div class="ch"><span class="ct">2.8&quot; TFT <b>Display &amp; RGB LED</b> Controls</span></div>
         <div class="fgrid">
           <div class="fld">
             <label for="cAccent">TFT Accent Colour</label>
@@ -357,7 +411,7 @@ const HTML_BODY = `
             <input type="number" id="cTimeout" min="0" max="1440" value="0">
           </div>
           <div class="trow">
-            <div><div class="tl">Invert Display Colours</div><div class="ts">Restarts board on change</div></div>
+            <div><div class="tl">Invert Display Colours</div><div class="ts">Applies live &middot; zero mining pause</div></div>
             <label class="sw"><input type="checkbox" id="cInvert"><span></span></label>
           </div>
           <div class="trow">
@@ -365,7 +419,15 @@ const HTML_BODY = `
             <label class="sw"><input type="checkbox" id="cFlip"><span></span></label>
           </div>
           <div class="trow">
-            <div><div class="tl">Night Dimming</div><div class="ts">Auto-dim at night</div></div>
+            <div><div class="tl">Onboard RGB LED</div><div class="ts">Turn CYD status LED cleanly On/Off live</div></div>
+            <label class="sw"><input type="checkbox" id="cLedEn"><span></span></label>
+          </div>
+          <div class="trow">
+            <div><div class="tl">LED Off When Screen Sleeps</div><div class="ts">Turns RGB LED off during Quiet Hours / timeout</div></div>
+            <label class="sw"><input type="checkbox" id="cLedScrOff"><span></span></label>
+          </div>
+          <div class="trow">
+            <div><div class="tl">Sun Night Dimming</div><div class="ts">Optional sunset/sunrise fade</div></div>
             <label class="sw"><input type="checkbox" id="cNightDim"><span></span></label>
           </div>
           <div class="fld">
@@ -377,8 +439,40 @@ const HTML_BODY = `
             <input type="number" id="cNightF" min="1" max="240" value="60">
           </div>
         </div>
+      </div>
+
+      <div class="card ac-pu">
+        <div class="ch">
+          <span class="ct">Quiet Hours <b>Screen Schedule</b> (NTP)</span>
+          <span class="pill pu" id="quietPill">Inactive</span>
+        </div>
+        <div class="fgrid">
+          <div class="trow full" style="grid-column:1/-1">
+            <div><div class="tl">Enable Quiet Hours</div><div class="ts">Automatically dims or sleeps the TFT overnight using NTP local time &amp; wakes cleanly</div></div>
+            <label class="sw"><input type="checkbox" id="cQuietEn"><span></span></label>
+          </div>
+          <div class="fld">
+            <label for="cQuietStart">Quiet Start Time</label>
+            <input type="time" id="cQuietStart" value="22:00">
+          </div>
+          <div class="fld">
+            <label for="cQuietEnd">Quiet End Time (Wake Up)</label>
+            <input type="time" id="cQuietEnd" value="07:00">
+          </div>
+          <div class="fld">
+            <label for="cQuietMode">Quiet Mode</label>
+            <select id="cQuietMode">
+              <option value="0">Dim Screen</option>
+              <option value="1">Screen Off (Sleep)</option>
+            </select>
+          </div>
+          <div class="fld">
+            <label for="cQuietBright">Dim Brightness (1-255)</label>
+            <input type="number" id="cQuietBright" min="1" max="255" value="20">
+          </div>
+        </div>
         <div class="brow">
-          <button class="btn or" onclick="saveDisplay()">Save Display Settings</button>
+          <button class="btn or" onclick="saveDisplay()">Save Display &amp; Quiet Hours</button>
         </div>
       </div>
     </div>
@@ -388,41 +482,54 @@ const HTML_BODY = `
   <section class="pane" id="pane-sys">
     <div id="sysAuthCard" class="card ac-or hide">
       <div class="ch"><span class="ct">Unlock <b>System Settings</b></span></div>
-      <p style="margin:0 0 10px">Sign in with user <code>admin</code> and your web password to manage settings, backup/restore, OTA, and reboot.</p>
-      <button class="btn pri" onclick="loadConfig(true)">Unlock Settings</button>
+      <p style="margin:0 0 10px">Sign in with user <code>admin</code> and your web password to access System settings, Backup/Restore, and OTA updates.</p>
+      <button class="btn pri" onclick="loadConfig(true)">Unlock System</button>
     </div>
 
-    <div class="g2" id="sysBody">
-      <div class="card ac-cy">
-        <div class="ch"><span class="ct">General &amp; <b>Appearance</b></span></div>
+    <div class="g2">
+      <div class="card ac-tl">
+        <div class="ch"><span class="ct">Device &amp; <b>General Settings</b></span></div>
         <div class="fgrid">
+          <div class="fld full">
+            <label for="cDevName">Unified Device Name (Banner &middot; Tab Title &middot; mDNS &middot; Default Worker)</label>
+            <input type="text" id="cDevName" maxlength="32" placeholder="e.g. Bennu or CYD01">
+            <div class="hint" id="cHostHint" style="margin:2px 0 0">mDNS: hcukos-cyd.local</div>
+          </div>
           <div class="fld">
-            <label for="cTheme">Web UI Theme</label>
+            <label for="cTheme">Web Theme</label>
             <select id="cTheme">
-              <option value="0">Dark Navy (Tabit default)</option>
+              <option value="0">Dark Navy (Tabit)</option>
               <option value="1">Cyber Neon</option>
               <option value="2">Clean Light</option>
             </select>
           </div>
           <div class="fld">
-            <label for="cTz">Timezone (UTC offset)</label>
+            <label for="cTz">Timezone (UTC offset hours)</label>
             <input type="number" id="cTz" min="-12" max="14" value="0">
           </div>
           <div class="fld">
-            <label for="cCur">BTC Price Currency</label>
+            <label for="cCur">Fiat Currency</label>
             <select id="cCur">
-              <option value="usd">USD ($)</option>
               <option value="gbp">GBP (&pound;)</option>
+              <option value="usd">USD ($)</option>
               <option value="eur">EUR (&euro;)</option>
-              <option value="cad">CAD</option>
-              <option value="aud">AUD</option>
+              <option value="cad">CAD ($)</option>
+              <option value="aud">AUD ($)</option>
               <option value="chf">CHF</option>
-              <option value="jpy">JPY</option>
+              <option value="jpy">JPY (&yen;)</option>
             </select>
           </div>
           <div class="trow">
             <div><div class="tl">Save Mining Stats</div><div class="ts">Persist counters to NVS</div></div>
             <label class="sw"><input type="checkbox" id="cSaveStats"><span></span></label>
+          </div>
+          <div class="trow" id="sysLedRow">
+            <div><div class="tl">Onboard Status LED</div><div class="ts">Turn onboard LED On/Off live</div></div>
+            <label class="sw"><input type="checkbox" id="cSysLedEn"><span></span></label>
+          </div>
+          <div class="trow">
+            <div><div class="tl">Default Password Banner</div><div class="ts">Show warning while MineYourCoins is active</div></div>
+            <label class="sw"><input type="checkbox" id="cShowPwBanner" checked><span></span></label>
           </div>
           <div class="fld">
             <label for="cPw1">New Web Password</label>
@@ -437,8 +544,42 @@ const HTML_BODY = `
       </div>
 
       <div class="card ac-pu">
+        <div class="ch"><span class="ct">Alerts &amp; <b>Celebrations</b></span><span class="pill pu">Browser-Side &middot; 0 RAM</span></div>
+        <p class="hint" style="margin-top:0">Choose celebratory animations triggered live in your browser when this miner beats its All-Time Best or finds a Possible Block.</p>
+        <div class="fgrid">
+          <div class="fld">
+            <label for="cCelBest">New All-Time Best Celebration</label>
+            <select id="cCelBest" onchange="saveCel()">
+              <option value="sparks">Forge Sparks (Default)</option>
+              <option value="confetti">Confetti</option>
+              <option value="star">Shooting Star</option>
+              <option value="pulse">Gold Forcefield Pulse</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="fld" style="justify-content:flex-end">
+            <label>&nbsp;</label>
+            <button class="btn sec" type="button" onclick="runCelebration(el('cCelBest').value)">Preview Best Share</button>
+          </div>
+          <div class="fld">
+            <label for="cCelBlock">Possible Block Celebration</label>
+            <select id="cCelBlock" onchange="saveCel()">
+              <option value="confetti">Confetti (Default)</option>
+              <option value="sparks">Forge Sparks</option>
+              <option value="star">Shooting Star</option>
+              <option value="pulse">Gold Forcefield Pulse</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="fld" style="justify-content:flex-end">
+            <label>&nbsp;</label>
+            <button class="btn or" type="button" onclick="runCelebration(el('cCelBlock').value)">Preview Block</button>
+          </div>
+        </div>
+
+        <hr style="border:0;border-top:1px solid var(--bd);margin:14px 0">
         <div class="ch"><span class="ct">Settings <b>Backup &amp; Restore</b></span></div>
-        <p class="hint" style="margin-top:0">Export all miner settings (plus your Swarm IP list) as JSON, or restore a saved backup cleanly.</p>
+        <p class="hint" style="margin-top:0">Export all miner settings (plus Swarm IPs &amp; Celebration choices) as JSON, or restore a saved backup cleanly.</p>
         <div class="brow">
           <button class="btn pu" onclick="downloadBackup()">Download Backup JSON</button>
         </div>
@@ -486,56 +627,186 @@ const HTML_BODY = `
 
     <div class="card">
       <div class="ch"><span class="ct">About &amp; <b>Credits</b></span><span class="pill" id="abInfo">--</span></div>
-      <p style="margin:0 0 6px"><b>hcukOS CYD</b> brings the Tabit-style Set B interface, Primary + Backup pool failover/failback, flash-persisted Best Shares, browser-polled Swarm monitoring, Settings Backup/Restore, and Dual-OTA web updates to ESP32 NerdMiner boards.</p>
+      <p style="margin:0 0 6px"><span class="wm"><span class="wm-hc">hc</span><span class="wm-uk">uk</span><span class="wm-os">OS</span></span> <b>CYD</b> brings the Tabit-style Set B interface, Primary + Backup pool failover/failback, flash-persisted Best Shares + 365-day daily ring, NTP Quiet Hours, browser-polled Swarm monitoring, Settings Backup/Restore, and Dual-OTA web updates to ESP32 NerdMiner boards.</p>
       <p style="margin:0 0 6px;color:var(--mut)">Warm shout-outs to <b>BitMaker-hub</b> (NerdMiner_v2) and <b>HenrysCat</b> (NerdMiner-Modded, pipelined HW SHA-256). Upstream MIT license and copyright notices are preserved.</p>
       <p style="margin:0"><b>Designed, directed, and hardware-tested by @HashChaserUK &middot; Built with Grok Bot</b></p>
     </div>
   </section>
 
-  <footer class="ft"><b>hcukOS CYD</b> &middot; Designed, directed, and hardware-tested by @HashChaserUK &middot; Built with Grok Bot</footer>
+  <footer class="ft"><span class="wm"><span class="wm-hc">hc</span><span class="wm-uk">uk</span><span class="wm-os">OS</span></span> CYD &middot; Designed, directed, and hardware-tested by @HashChaserUK &middot; Built with Grok Bot</footer>
 </div>
+<div id="celFx"></div>
 <div id="toast"></div>
 `;
 
 const JS = String.raw`
 const el = id => document.getElementById(id);
 const MS_LIST = [
-  {v:0.01,l:"0.01"},{v:0.1,l:"0.1"},{v:1,l:"1 (32b)"},{v:10,l:"10"},
-  {v:100,l:"100"},{v:1e3,l:"1K"},{v:1e4,l:"10K"},{v:1e5,l:"100K"},
-  {v:1e6,l:"1M"},{v:1e9,l:"1G"}
+  { v: 1, l: "1" }, { v: 10, l: "10" }, { v: 100, l: "100" }, { v: 1e3, l: "1K" },
+  { v: 1e4, l: "10K" }, { v: 1e5, l: "100K" }, { v: 1e6, l: "1M" }, { v: 1e7, l: "10M" },
+  { v: 1e8, l: "100M" }, { v: 1e9, l: "1G" }, { v: 1e12, l: "1T" }
 ];
-let S = null, CFG = null, HIST = [], curTab = "dash", cfgUnlocked = false, pwArm = "";
+let S = null, CFG = null, HIST = [], curTab = "dash", cfgUnlocked = false, pwArm = null;
+let prevAllBest = null, prevAllBlk = null;
 
 function toast(msg, err) {
   const t = el("toast");
   t.textContent = msg;
   t.className = err ? "show err" : "show";
-  clearTimeout(t._tid);
-  t._tid = setTimeout(() => { t.className = ""; }, 3200);
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.className = ""; }, 3400);
 }
 
 function fmtDiff(d) {
   d = Number(d) || 0;
-  if (d >= 1e12) return (d/1e12).toFixed(2) + "T";
-  if (d >= 1e9) return (d/1e9).toFixed(2) + "G";
-  if (d >= 1e6) return (d/1e6).toFixed(2) + "M";
-  if (d >= 1e3) return (d/1e3).toFixed(2) + "K";
-  if (d >= 10) return d.toFixed(2);
-  if (d >= 1) return d.toFixed(3);
-  if (d > 0) return d.toFixed(4);
-  return "0";
+  if (d <= 0) return "0";
+  if (d >= 1e12) return (d / 1e12).toFixed(2) + "T";
+  if (d >= 1e9) return (d / 1e9).toFixed(2) + "G";
+  if (d >= 1e6) return (d / 1e6).toFixed(2) + "M";
+  if (d >= 1e3) return (d / 1e3).toFixed(2) + "K";
+  if (d >= 1) return d.toFixed(2);
+  if (d >= 0.01) return d.toFixed(4);
+  return d.toPrecision(3);
 }
 
 function fmtUp(s) {
   s = Math.max(0, Math.floor(Number(s) || 0));
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sc = s % 60;
-  if (d > 0) return d + "d " + h + "h " + m + "m";
-  if (h > 0) return h + "h " + m + "m " + sc + "s";
+  if (d) return d + "d " + h + "h " + m + "m";
+  if (h) return h + "h " + m + "m";
   return m + "m " + sc + "s";
 }
 
+function fmtTs(ts, hasEp, fallback) {
+  if (hasEp && Number(ts) > 1700000000) return new Date(Number(ts) * 1000).toLocaleString();
+  return fallback || "--";
+}
+
+function minToTime(m) {
+  m = Math.max(0, Math.min(1439, Number(m) || 0));
+  return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+}
+
+function timeToMin(str, def) {
+  if (!str || !str.includes(":")) return def;
+  const p = str.split(":");
+  const h = Number(p[0]), m = Number(p[1]);
+  if (isNaN(h) || isNaN(m)) return def;
+  return Math.max(0, Math.min(1439, h * 60 + m));
+}
+
 function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// ---- POOL-WALLET QUICK LINK MAP (Live-verified 25 Dec 2026) ----
+function isLanHost(h) {
+  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|localhost$)/.test(h) || h.endsWith(".local");
+}
+
+function stripWorker(w) {
+  if (!w) return "";
+  const s = String(w).trim();
+  const i = s.indexOf(".");
+  return i > 0 ? s.slice(0, i) : s;
+}
+
+function buildPoolWalletUrl(host, port, wallet, customTpl) {
+  const h = String(host || "").trim().toLowerCase();
+  const p = Number(port) || 0;
+  const addr = stripWorker(wallet);
+  if (customTpl && customTpl.trim()) {
+    return customTpl.trim().replace(/\{address\}/gi, encodeURIComponent(addr));
+  }
+  if (!h) return "";
+  if (h.includes("directpool.io")) return addr ? ("https://directpool.io/address/" + encodeURIComponent(addr) + "/") : "https://directpool.io/";
+  if (h.includes("mineshop.eu")) {
+    const cleanBch = addr.replace(/^bitcoincash:/i, "");
+    const isBch = h.startsWith("bch.") || /^bitcoincash:/i.test(addr) || /^[qp][a-z0-9]{30,}$/i.test(cleanBch);
+    if (isBch) return cleanBch ? ("https://solo.mineshop.eu/miner/bch/?wallet=" + encodeURIComponent(cleanBch)) : "https://solo.mineshop.eu/?coin=bch";
+    return addr ? ("https://solo.mineshop.eu/miner/?wallet=" + encodeURIComponent(addr)) : "https://solo.mineshop.eu/";
+  }
+  if (h.includes("paperclip-xbt.xyz") || h.includes("paperclippool.xyz")) {
+    return addr ? ("https://pool.paperclip-xbt.xyz/address/#address=" + encodeURIComponent(addr)) : "https://pool.paperclip-xbt.xyz/address/";
+  }
+  if (h.includes("harlolabs.com") || h === "34.238.201.48") return "https://pool.harlolabs.com/myaccount/workers";
+  if (isLanHost(h)) {
+    if (p === 23334) return "http://" + h + ":7152/";
+    if (p === 23335 || p === 23336 || p === 28915) return "http://" + h + ":7153/";
+    if (p >= 4331 && p <= 4337) return "http://" + h + ":4330/";
+    return "http://" + h + "/";
+  }
+  if (h.includes("public-pool.io")) return addr ? ("https://web.public-pool.io/#/app/" + encodeURIComponent(addr)) : "https://web.public-pool.io/";
+  if (h === "eusolo.ckpool.org") return addr ? ("https://eusolo.ckpool.org/users/" + encodeURIComponent(addr)) : "https://eusolo.ckpool.org/";
+  if (h.includes("ckpool.org")) return addr ? ("https://solo.ckpool.org/users/" + encodeURIComponent(addr)) : "https://solo.ckpool.org/";
+  if (h.includes("ocean.xyz")) return addr ? ("https://ocean.xyz/stats/" + encodeURIComponent(addr)) : "https://ocean.xyz/";
+  if (h.includes("braiins") || h.includes("slushpool")) return "https://braiins.com/pool";
+  if (h.includes("atlaspool.io")) return "https://atlaspool.io/";
+  return "";
+}
+
+// ---- CELEBRATIONS (Browser-only, 0 ESP32 RAM) ----
+const CEL_KEY = "hcukos_cyd_cel_v1";
+function getCel() {
+  try {
+    const o = JSON.parse(localStorage.getItem(CEL_KEY) || "{}");
+    return { best: o.best || "sparks", block: o.block || "confetti" };
+  } catch { return { best: "sparks", block: "confetti" }; }
+}
+function saveCel() {
+  const o = { best: el("cCelBest").value, block: el("cCelBlock").value };
+  localStorage.setItem(CEL_KEY, JSON.stringify(o));
+  toast("Celebration preference saved");
+}
+function initCelUi() {
+  const o = getCel();
+  if (el("cCelBest")) el("cCelBest").value = o.best;
+  if (el("cCelBlock")) el("cCelBlock").value = o.block;
+}
+function runCelebration(kind) {
+  if (!kind || kind === "off") return;
+  const host = el("celFx");
+  if (!host) return;
+  if (kind === "pulse") {
+    const r = document.createElement("div"); r.className = "cel-ring"; host.appendChild(r);
+    setTimeout(() => r.remove(), 1450); return;
+  }
+  if (kind === "star") {
+    const s = document.createElement("div"); s.className = "cel-star"; host.appendChild(s);
+    setTimeout(() => s.remove(), 1500); return;
+  }
+  const cv = document.createElement("canvas");
+  cv.width = window.innerWidth; cv.height = window.innerHeight;
+  cv.style.cssText = "position:fixed;inset:0;width:100%;height:100%";
+  host.appendChild(cv);
+  const ctx = cv.getContext("2d");
+  if (!ctx) { cv.remove(); return; }
+  const cols = kind === "sparks" ? ["#f7931a", "#fbbf24", "#fb923c", "#ef4444", "#fde68a"] : ["#2dd4bf", "#f7931a", "#ef3b4d", "#9d6bff", "#22c55e", "#00d4ff"];
+  const pts = Array.from({ length: 48 }, () => ({
+    x: kind === "sparks" ? cv.width * 0.5 : Math.random() * cv.width,
+    y: kind === "sparks" ? cv.height * 0.72 : -15 - Math.random() * 60,
+    vx: (Math.random() - 0.5) * (kind === "sparks" ? 9 : 4),
+    vy: kind === "sparks" ? (-5 - Math.random() * 8) : (2 + Math.random() * 4),
+    sz: 4 + Math.random() * 5,
+    c: cols[Math.floor(Math.random() * cols.length)],
+    life: 65 + Math.random() * 35
+  }));
+  let frame = 0;
+  function step() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    let alive = false;
+    for (const p of pts) {
+      if (p.life <= 0) continue;
+      alive = true;
+      p.x += p.vx; p.y += p.vy; p.vy += 0.16; p.life--;
+      ctx.globalAlpha = Math.max(0, p.life / 90);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(p.x, p.y, p.sz, p.sz * 0.7);
+    }
+    if (alive && ++frame < 110) requestAnimationFrame(step);
+    else cv.remove();
+  }
+  requestAnimationFrame(step);
 }
 
 function switchTab(t) {
@@ -548,7 +819,10 @@ function switchTab(t) {
   if ((t === "pools" || t === "disp" || t === "sys") && !cfgUnlocked) loadConfig(false);
 }
 
-document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.t)));
+el("navTabs").addEventListener("click", e => {
+  const b = e.target.closest(".tab");
+  if (b && b.dataset.t) switchTab(b.dataset.t);
+});
 
 function drawSpark() {
   if (!HIST.length) return;
@@ -577,9 +851,15 @@ function applyTheme(idx) {
 function renderStatus(d) {
   S = d;
   applyTheme(d.theme);
+  const kh = Number(d.hashrate_khs) || 0;
+  const devName = (d.device_name && d.device_name.trim()) ? d.device_name.trim() : (d.board || "CYD");
+  el("hdrDev").textContent = devName;
+  document.title = devName + " | " + kh.toFixed(1) + " kH/s";
+
   el("pBoard").textContent = d.board || "ESP32";
-  el("pVer").textContent = d.hcukos || "v0.1.0-beta.2";
-  el("hdrSub").textContent = (d.board_id || "") + (d.wifi && d.wifi.ip ? " · " + d.wifi.ip : "");
+  el("pVer").textContent = d.hcukos || "v0.1.0-beta.3";
+  const hostTxt = d.hostname ? (d.hostname + ".local") : "";
+  el("hdrSub").textContent = [d.board_id || "", hostTxt, (d.wifi && d.wifi.ip) || ""].filter(Boolean).join(" · ");
   el("abInfo").textContent = (d.board || "ESP32") + " · " + (d.hcukos || "");
 
   const dot = el("liveDot"), lt = el("liveTxt");
@@ -587,7 +867,6 @@ function renderStatus(d) {
   else if (d.state === "connecting") { dot.className = "dot warn"; lt.textContent = "Connecting"; }
   else { dot.className = "dot warn"; lt.textContent = d.state || "Starting"; }
 
-  const kh = Number(d.hashrate_khs) || 0;
   el("dKh").textContent = kh.toFixed(1);
   el("dAvg").textContent = "Avg since boot: " + (Number(d.hashrate_avg_khs) || 0).toFixed(1) + " kH/s";
   const isBak = !!(d.pool && d.pool.backup);
@@ -596,19 +875,36 @@ function renderStatus(d) {
   pb.textContent = isBak ? "BACKUP POOL" : "PRIMARY POOL";
   el("dPoolHost").textContent = "Pool: " + (d.pool ? d.pool.address + ":" + d.pool.port : "--");
 
+  const pl = el("dPoolLink");
+  const pUrl = d.pool ? buildPoolWalletUrl(d.pool.address, d.pool.port, d.pool.wallet || "", d.custom_pool_url || "") : "";
+  if (pUrl) { pl.href = pUrl; pl.classList.remove("hide"); }
+  else { pl.classList.add("hide"); }
+
   const ab = el("dAuthBadge");
-  if (d.pool && d.pool.authorized === true) { ab.className = "pill cy"; ab.textContent = "Authorized"; }
+  if (d.pool && d.pool.authorized === true) { ab.className = "pill tl"; ab.textContent = "Authorized"; }
   else if (d.pool && d.pool.authorized === false) { ab.className = "pill rd"; ab.textContent = "Auth Refused"; }
   else { ab.className = "pill"; ab.textContent = d.pool && d.pool.subscribed ? "Subscribed" : "Waiting"; }
 
   const ap = el("pActivePill");
   if (ap) { ap.className = isBak ? "pill or" : "pill gn"; ap.textContent = "Active: " + (isBak ? "Backup" : "Primary"); }
 
+  const qp = el("quietPill");
+  if (qp) {
+    qp.className = d.quiet_hours_active ? "pill or" : "pill pu";
+    qp.textContent = d.quiet_hours_active ? "Quiet Active Now" : (d.clock && d.clock.synced ? ("NTP " + d.clock.time) : "Waiting for NTP");
+  }
+
+  const allB = Number(d.all_time_best != null ? d.all_time_best : d.best_diff) || 0;
+  const allBlk = Number(d.all_time_blocks != null ? d.all_time_blocks : (d.blocks_found || 0)) || 0;
+  if (prevAllBest !== null && allB > prevAllBest) runCelebration(getCel().best);
+  if (prevAllBlk !== null && allBlk > prevAllBlk) runCelebration(getCel().block);
+  prevAllBest = allB; prevAllBlk = allBlk;
+
   el("dAcc").textContent = (d.shares_accepted || 0).toLocaleString();
   el("dRej").textContent = "Rejected: " + (d.shares_rejected || 0) + " (" + (d.reject_pct || 0).toFixed(1) + "%)";
   el("dSBest").textContent = fmtDiff(d.session_best != null ? d.session_best : d.best_diff);
-  el("dABest").textContent = "All-time: " + fmtDiff(d.all_time_best != null ? d.all_time_best : d.best_diff);
-  el("dBlk").textContent = d.all_time_blocks != null ? d.all_time_blocks : (d.blocks_found || 0);
+  el("dABest").textContent = "All-time: " + fmtDiff(allB);
+  el("dBlk").textContent = allBlk;
   el("dSh32").textContent = "32-bit shares: " + (d.shares_32bit || 0);
   el("dDiff").textContent = d.pool && d.pool.difficulty ? fmtDiff(d.pool.difficulty) : "--";
   el("dTmpl").textContent = "Templates: " + (d.templates || 0).toLocaleString();
@@ -618,12 +914,14 @@ function renderStatus(d) {
   el("dWifi").textContent = d.wifi ? (d.wifi.ssid + " · " + d.wifi.rssi + " dBm") : "--";
   el("dHeap").textContent = ((d.free_heap || 0) / 1024).toFixed(1) + " KB";
   el("dMinHeap").textContent = "Min free: " + ((d.min_free_heap || 0) / 1024).toFixed(1) + " KB";
-  if (d.btc && d.btc.price > 0) {
-    el("dBtc").textContent = (d.btc.prefix || "$") + Number(d.btc.price).toLocaleString();
-  } else { el("dBtc").textContent = "--"; }
+  if (d.btc && d.btc.price > 0) el("dBtc").textContent = (d.btc.prefix || "$") + Number(d.btc.price).toLocaleString();
+  else el("dBtc").textContent = "--";
   el("dHgt").textContent = d.btc && d.btc.block_height ? ("Height: #" + Number(d.btc.block_height).toLocaleString()) : "Height: --";
 
   el("jffBanner").classList.toggle("hide", !d.jff_default);
+  if (d.default_password != null) {
+    el("pwBanner").classList.toggle("hide", !(d.default_password && !d.hide_def_pw_banner));
+  }
   if (d.headless) {
     el("tabDisp").classList.add("hide");
     el("dispHeadless").classList.remove("hide");
@@ -633,6 +931,11 @@ function renderStatus(d) {
   HIST.push(kh);
   if (HIST.length > 120) HIST.shift();
   drawSpark();
+}
+
+async function dismissPwBanner() {
+  el("pwBanner").classList.add("hide");
+  await postConfig({ hide_def_pw_banner: true });
 }
 
 async function pollStatus() {
@@ -656,35 +959,84 @@ async function loadHistory() {
   } catch (e) {}
 }
 
-// ---- BEST SHARES ----
+// ---- BEST SHARES + 31-DAY SVG ----
+function renderDaily31(arr) {
+  const svg = el("bsSvg31");
+  if (!svg) return;
+  if (!Array.isArray(arr) || !arr.length) {
+    svg.innerHTML = "<text x='310' y='82' text-anchor='middle' fill='#8fa0c8' font-size='13'>Waiting for NTP clock sync to populate 31-day history</text>";
+    el("bs31Start").textContent = "--";
+    el("bs31Peak").textContent = "31d Peak: --";
+    return;
+  }
+  const W = 620, H = 155, padB = 18, padT = 10, plotH = H - padB - padT;
+  let peak = 0, peakIdx = -1;
+  arr.forEach((x, i) => { const v = Number(x.diff) || 0; if (v > peak) { peak = v; peakIdx = i; } });
+  const maxLog = peak > 0 ? Math.log10(1 + peak) : 1;
+  const step = W / arr.length;
+  const bw = Math.max(6, step - 4);
+  let out = "<line x1='0' y1='" + (H - padB) + "' x2='" + W + "' y2='" + (H - padB) + "' stroke='rgba(255,255,255,.12)' stroke-width='1'/>";
+  arr.forEach((x, i) => {
+    const v = Number(x.diff) || 0;
+    const bh = v > 0 ? Math.max(5, (Math.log10(1 + v) / maxLog) * plotH) : 2;
+    const rx = (i * step + (step - bw) / 2).toFixed(1);
+    const ry = (H - padB - bh).toFixed(1);
+    const col = (i === peakIdx && v > 0) ? "#f7931a" : (v > 0 ? "#2dd4bf" : "rgba(143,160,200,.25)");
+    out += "<rect class='bar' x='" + rx + "' y='" + ry + "' width='" + bw.toFixed(1) + "' height='" + bh.toFixed(1) + "' rx='2.5' fill='" + col + "' data-d='" + esc(x.date) + "' data-v='" + v + "'><title>" + esc(x.date) + ": " + fmtDiff(v) + "</title></rect>";
+  });
+  svg.innerHTML = out;
+  el("bs31Start").textContent = arr[0].date || "--";
+  el("bs31End").textContent = (arr[arr.length - 1].date || "Today") + " (UTC)";
+  el("bs31Peak").textContent = peak > 0 ? ("31d Peak: " + fmtDiff(peak) + " (" + arr[peakIdx].date + ")") : "31d Peak: 0";
+  svg.onmousemove = svg.onclick = ev => {
+    const r = ev.target && ev.target.closest && ev.target.closest("rect.bar");
+    if (r) el("bsBarReadout").textContent = r.dataset.d + " · Best: " + fmtDiff(Number(r.dataset.v));
+  };
+}
+
 async function pollBest() {
   try {
     const r = await fetch("/api/best-shares", { cache: "no-store" });
     if (!r.ok) return;
     const b = await r.json();
     const allB = Number(b.all_time_best) || 0;
-    el("bsSess").textContent = fmtDiff(b.session_best);
     el("bsAll").textContent = fmtDiff(allB);
-    el("bsWin").textContent = fmtDiff(b.best_24h);
-    el("bsWinSub").textContent = "7d: " + fmtDiff(b.best_7d);
+    el("bsAllTs").textContent = fmtTs(b.all_time_best_ts, b.all_time_best_has_epoch, "Persisted in flash");
+    el("bsSess").textContent = fmtDiff(b.session_best);
+    el("bsSessTs").textContent = fmtTs(b.session_best_ts, b.session_best_has_epoch, "Since last boot");
     el("bsBlk").textContent = b.all_time_blocks || 0;
     el("bsBlkSub").textContent = "Session: " + (b.session_blocks || 0);
+    el("bsClockBadge").textContent = b.clock_synced ? ("NTP Synced · " + new Date((b.now_epoch || 0) * 1000).toLocaleTimeString()) : "Waiting for NTP sync";
 
-    let nextMs = MS_LIST.find(m => allB < m.v) || MS_LIST[MS_LIST.length - 1];
+    const rl = b.rolling || {};
+    const lt = b.lit || {};
+    el("bsHistDays").textContent = "Day " + (rl.history_days || 1);
+    el("bsRollSub").textContent = "History: Day " + (rl.history_days || 1);
+    const map = [["1d", rl.w1d, lt.w1d], ["7d", rl.w7d, lt.w7d], ["30d", rl.w30d, lt.w30d], ["60d", rl.w60d, lt.w60d], ["90d", rl.w90d, lt.w90d], ["180d", rl.w180d, lt.w180d], ["365d", rl.w365d, lt.w365d]];
+    for (const [k, val, isLit] of map) {
+      el("rv" + k).textContent = fmtDiff(val);
+      const card = el("rc" + k);
+      card.classList.toggle("dim", !isLit);
+      card.classList.toggle("lit", !!isLit);
+    }
+    el("rvAll").textContent = fmtDiff(allB);
+    renderDaily31(b.daily31 || []);
+
+    const nextMs = MS_LIST.find(m => allB < m.v) || MS_LIST[MS_LIST.length - 1];
     const pct = nextMs ? Math.min(100, (allB / nextMs.v) * 100) : 100;
     el("bsNextMs").textContent = allB >= nextMs.v ? "All milestones hit!" : ("Next: " + nextMs.l + " (" + pct.toFixed(1) + "%)");
     el("bsBar").style.width = pct.toFixed(1) + "%";
-    el("msGrid").innerHTML = MS_LIST.map(m => "<div class=\"ms" + (allB >= m.v ? " hit" : "") + "\">" + m.l + "<small>" + (allB >= m.v ? "ACHIEVED" : "LOCKED") + "</small></div>").join("");
+    el("msGrid").innerHTML = MS_LIST.map(m => "<div class='ms" + (allB >= m.v ? " hit" : "") + "'>" + m.l + "<small>" + (allB >= m.v ? "ACHIEVED" : "LOCKED") + "</small></div>").join("");
 
     const rows = Array.isArray(b.top) ? b.top : [];
     if (!rows.length) {
-      el("bsRows").innerHTML = "<tr><td colspan=\"5\" style=\"color:var(--mut)\">No shares recorded yet.</td></tr>";
+      el("bsRows").innerHTML = "<tr><td colspan='5' style='color:var(--mut)'>No shares recorded yet.</td></tr>";
     } else {
       el("bsRows").innerHTML = rows.map((x, i) => {
         const when = x.has_epoch && x.ts > 1700000000 ? new Date(x.ts * 1000).toLocaleString() : ("Uptime " + fmtUp(x.uptime_s));
-        const pBadge = x.backup ? "<span class=\"pill or\">Backup</span>" : "<span class=\"pill cy\">Primary</span>";
-        const tBadge = x.block ? "<span class=\"pill gn\">BLOCK!</span>" : "<span class=\"pill\">Share</span>";
-        return "<tr><td><b>#" + (i + 1) + "</b></td><td style=\"color:var(--cy);font-weight:800\">" + fmtDiff(x.diff) + "</td><td>" + esc(x.pool || "--") + " " + pBadge + "</td><td>" + esc(when) + "</td><td>" + tBadge + "</td></tr>";
+        const pBadge = x.backup ? "<span class='pill or'>Backup</span>" : "<span class='pill tl'>Primary</span>";
+        const tBadge = x.block ? "<span class='pill gn'>BLOCK!</span>" : "<span class='pill'>Share</span>";
+        return "<tr><td><b>#" + (i + 1) + "</b></td><td style='color:var(--tl);font-weight:800'>" + fmtDiff(x.diff) + "</td><td>" + esc(x.pool || "--") + " " + pBadge + "</td><td>" + esc(when) + "</td><td>" + tBadge + "</td></tr>";
       }).join("");
     }
   } catch (e) {}
@@ -693,9 +1045,9 @@ async function pollBest() {
 function askResetBs(arm) {
   const box = el("bsResetBox");
   if (arm) {
-    box.innerHTML = "<button class=\"btn bad\" onclick=\"doResetBs()\">Confirm Reset?</button> <button class=\"btn sec\" onclick=\"askResetBs(false)\">Cancel</button>";
+    box.innerHTML = "<button class='btn bad' onclick='doResetBs()'>Confirm Reset?</button> <button class='btn sec' onclick='askResetBs(false)'>Cancel</button>";
   } else {
-    box.innerHTML = "<button class=\"btn bad\" onclick=\"askResetBs(true)\">Reset Best Shares</button>";
+    box.innerHTML = "<button class='btn bad' onclick='askResetBs(true)'>Reset Best Shares</button>";
   }
 }
 
@@ -703,7 +1055,7 @@ async function doResetBs() {
   try {
     const r = await fetch("/api/best-shares/reset", { method: "POST", credentials: "same-origin" });
     if (!r.ok) throw new Error("Auth required or failed (" + r.status + ")");
-    toast("Best shares reset");
+    toast("Best shares & 365d ring reset");
     askResetBs(false);
     pollBest();
     pollStatus();
@@ -725,7 +1077,7 @@ async function loadConfig(interactive) {
     cfgUnlocked = true;
     el("poolsAuthCard").classList.add("hide");
     el("sysAuthCard").classList.add("hide");
-    el("pwBanner").classList.toggle("hide", !CFG.default_password);
+    el("pwBanner").classList.toggle("hide", !(CFG.default_password && !CFG.hide_def_pw_banner));
 
     el("cBackupEn").checked = !!CFG.backup_enabled;
     el("cFailback").value = CFG.failback_min || 10;
@@ -738,6 +1090,7 @@ async function loadConfig(interactive) {
     el("cBPort").value = CFG.backup_port || 0;
     el("cBPass").value = CFG.backup_pass || "";
     el("cBWal").value = CFG.backup_wallet || "";
+    el("cCustomPoolUrl").value = CFG.custom_pool_url || "";
 
     el("cAccent").value = String(CFG.tft_accent || 0);
     el("cBright").value = CFG.brightness != null ? CFG.brightness : 250;
@@ -745,14 +1098,25 @@ async function loadConfig(interactive) {
     el("cTimeout").value = CFG.screen_timeout || 0;
     el("cInvert").checked = !!CFG.invert_colors;
     el("cFlip").checked = !!CFG.flip_display;
+    el("cLedEn").checked = CFG.led_enabled !== false;
+    el("cLedScrOff").checked = !!CFG.led_screen_off;
     el("cNightDim").checked = !!CFG.night_dim;
     el("cNightB").value = CFG.night_brightness || 40;
     el("cNightF").value = CFG.night_fade || 60;
+    el("cQuietEn").checked = !!CFG.quiet_hours;
+    el("cQuietStart").value = minToTime(CFG.quiet_start != null ? CFG.quiet_start : 1320);
+    el("cQuietEnd").value = minToTime(CFG.quiet_end != null ? CFG.quiet_end : 420);
+    el("cQuietMode").value = String(CFG.quiet_mode || 0);
+    el("cQuietBright").value = CFG.quiet_brightness || 20;
 
+    el("cDevName").value = CFG.device_name || "";
+    el("cHostHint").textContent = "mDNS: " + (CFG.hostname || "hcukos-cyd") + ".local";
     el("cTheme").value = String(CFG.web_theme || 0);
     el("cTz").value = CFG.timezone || 0;
     el("cCur").value = (CFG.currency || "usd").toLowerCase();
     el("cSaveStats").checked = !!CFG.save_stats;
+    el("cSysLedEn").checked = CFG.led_enabled !== false;
+    el("cShowPwBanner").checked = !CFG.hide_def_pw_banner;
     if (CFG.has_ota) el("otaPill").textContent = "Dual-OTA (" + CFG.ota_slot_kb + " KB)";
     else el("otaPill").textContent = "Single-Slot";
   } catch (e) {
@@ -788,7 +1152,8 @@ function savePools() {
     backup_url: el("cBUrl").value.trim(),
     backup_port: Number(el("cBPort").value) || 0,
     backup_pass: el("cBPass").value,
-    backup_wallet: el("cBWal").value.trim()
+    backup_wallet: el("cBWal").value.trim(),
+    custom_pool_url: el("cCustomPoolUrl").value.trim()
   });
 }
 
@@ -799,9 +1164,16 @@ function saveDisplay() {
     screen_timeout: Number(el("cTimeout").value) || 0,
     invert_colors: el("cInvert").checked,
     flip_display: el("cFlip").checked,
+    led_enabled: el("cLedEn").checked,
+    led_screen_off: el("cLedScrOff").checked,
     night_dim: el("cNightDim").checked,
     night_brightness: Number(el("cNightB").value) || 40,
-    night_fade: Number(el("cNightF").value) || 60
+    night_fade: Number(el("cNightF").value) || 60,
+    quiet_hours: el("cQuietEn").checked,
+    quiet_start: timeToMin(el("cQuietStart").value, 1320),
+    quiet_end: timeToMin(el("cQuietEnd").value, 420),
+    quiet_mode: Number(el("cQuietMode").value) || 0,
+    quiet_brightness: Number(el("cQuietBright").value) || 20
   });
 }
 
@@ -809,10 +1181,13 @@ function saveGeneral() {
   const pw1 = el("cPw1").value, pw2 = el("cPw2").value;
   if (pw1 && pw1 !== pw2) { toast("Passwords do not match", true); return; }
   const p = {
+    device_name: el("cDevName").value.trim(),
     web_theme: Number(el("cTheme").value) || 0,
     timezone: Number(el("cTz").value) || 0,
     currency: el("cCur").value,
-    save_stats: el("cSaveStats").checked
+    save_stats: el("cSaveStats").checked,
+    led_enabled: el("cSysLedEn").checked,
+    hide_def_pw_banner: !el("cShowPwBanner").checked
   };
   if (pw1) p.web_password = pw1;
   applyTheme(p.web_theme);
@@ -842,7 +1217,8 @@ function addSelfSwarm() {
   const ip = (S && S.wifi && S.wifi.ip) || location.hostname;
   if (!ip) return;
   const list = getSwarm();
-  if (!list.some(x => x.ip === ip)) list.push({ ip, label: (S && S.board) || ip });
+  const lbl = (S && S.device_name) || (S && S.board) || "CYD";
+  if (!list.some(x => x.ip === ip)) list.push({ ip, label: lbl });
   setSwarm(list);
   pollSwarm();
 }
@@ -856,9 +1232,8 @@ async function pollSwarm() {
   const list = getSwarm();
   const grid = el("swGrid");
   if (!list.length) {
-    el("swOn").textContent = "0 / 0"; el("swKh").textContent = "0 kH/s";
-    el("swSh").textContent = "0"; el("swBest").textContent = "0";
-    grid.innerHTML = "<p class=\"hint\">No miners added yet. Add your CYD or ESP32 LAN IPs above to monitor them together.</p>";
+    el("swKh").textContent = "0.0 kH/s"; el("swOn").textContent = "0 / 0"; el("swSh").textContent = "0"; el("swBest").textContent = "0";
+    grid.innerHTML = "<div class='hint'>No CYD or ESP32 miners added yet. Click <b>Add This Miner</b> or enter a LAN IP above.</div>";
     return;
   }
   const res = await Promise.all(list.map(async m => {
@@ -868,108 +1243,102 @@ async function pollSwarm() {
       const r = await fetch("http://" + m.ip + "/api/status", { signal: ctrl.signal, cache: "no-store" });
       clearTimeout(tid);
       if (!r.ok) throw new Error(r.status);
-      return { ...m, ok: true, d: await r.json() };
-    } catch {
-      clearTimeout(tid);
-      return { ...m, ok: false, d: null };
-    }
+      return { m, ok: true, d: await r.json() };
+    } catch { clearTimeout(tid); return { m, ok: false }; }
   }));
-  let on = 0, kh = 0, sh = 0, best = 0;
-  res.forEach(x => {
+
+  let totKh = 0, online = 0, totSh = 0, bestD = 0;
+  for (const x of res) {
     if (x.ok && x.d) {
-      on++;
-      kh += Number(x.d.hashrate_khs) || 0;
-      sh += Number(x.d.shares_accepted) || 0;
+      online++;
+      totKh += Number(x.d.hashrate_khs) || 0;
+      totSh += Number(x.d.shares_accepted) || 0;
       const b = Number(x.d.all_time_best != null ? x.d.all_time_best : x.d.best_diff) || 0;
-      if (b > best) best = b;
+      if (b > bestD) bestD = b;
     }
-  });
-  el("swOn").textContent = on + " / " + res.length;
-  el("swKh").textContent = kh.toFixed(1) + " kH/s";
-  el("swSh").textContent = sh.toLocaleString();
-  el("swBest").textContent = fmtDiff(best);
+  }
+  el("swKh").textContent = totKh >= 1000 ? (totKh / 1000).toFixed(2) + " MH/s" : totKh.toFixed(1) + " kH/s";
+  el("swOn").textContent = online + " / " + list.length;
+  el("swSh").textContent = totSh.toLocaleString();
+  el("swBest").textContent = fmtDiff(bestD);
+
   grid.innerHTML = res.map(x => {
     if (!x.ok) {
-      return "<div class=\"sw-card off\"><div class=\"ch\"><b>" + esc(x.label) + "</b><span class=\"pill rd\">Offline</span></div><div class=\"hint\">" + esc(x.ip) + "</div><div class=\"brow\" style=\"margin-top:4px\"><button class=\"btn bad\" onclick=\"rmSwarm('" + esc(x.ip) + "')\">Remove</button></div></div>";
+      return "<div class='sw-card off'><div class='sw-top'><span class='sw-ip'>" + esc(x.m.label) + "</span><span class='pill rd'>Offline</span></div><div class='ss'>" + esc(x.m.ip) + "</div><div class='brow'><button class='btn bad sm' onclick=\"rmSwarm('" + esc(x.m.ip) + "')\">Remove</button></div></div>";
     }
     const d = x.d;
     const isBak = !!(d.pool && d.pool.backup);
-    return "<div class=\"sw-card on\"><div class=\"ch\"><div><b>" + esc(x.label) + "</b> <span class=\"hint\">" + esc(x.ip) + "</span></div><span class=\"pill cy\">" + esc(d.board || "ESP32") + "</span></div>" +
-      "<div class=\"sw-kv\"><div><span class=\"sl\">Hashrate</span><b style=\"color:var(--cy)\">" + (Number(d.hashrate_khs)||0).toFixed(1) + " kH/s</b></div>" +
-      "<div><span class=\"sl\">Best Diff</span><b style=\"color:var(--pu)\">" + fmtDiff(d.all_time_best != null ? d.all_time_best : d.best_diff) + "</b></div>" +
-      "<div><span class=\"sl\">Shares</span><b>" + (d.shares_accepted||0) + " / " + (d.shares_rejected||0) + "</b></div>" +
-      "<div><span class=\"sl\">Pool</span><b>" + (isBak ? "Backup" : "Primary") + "</b></div></div>" +
-      "<div class=\"brow\" style=\"margin-top:4px\"><a class=\"btn sec\" href=\"http://" + esc(x.ip) + "/\" target=\"_blank\" rel=\"noopener\">Open &#8599;</a><button class=\"btn bad\" onclick=\"rmSwarm('" + esc(x.ip) + "')\">Remove</button></div></div>";
+    const title = (d.device_name && d.device_name.trim()) ? d.device_name.trim() : x.m.label;
+    return "<div class='sw-card'><div class='sw-top'><span class='sw-ip'><a href='http://" + esc(x.m.ip) + "/' target='_blank'>" + esc(title) + "</a></span><span class='pill " + (isBak ? "or" : "gn") + "'>" + (Number(d.hashrate_khs) || 0).toFixed(1) + " kH/s</span></div>" +
+      "<div class='ss'>" + esc(x.m.ip) + " &middot; " + esc(d.board || "ESP32") + " &middot; " + esc(d.hcukos || "") + "</div>" +
+      "<div class='ss'>Pool: " + esc(d.pool ? d.pool.address + ":" + d.pool.port : "--") + "</div>" +
+      "<div class='ss'>Shares: <b>" + (d.shares_accepted || 0) + "</b> &middot; Best: <b>" + fmtDiff(d.all_time_best != null ? d.all_time_best : d.best_diff) + "</b> &middot; Up: " + fmtUp(d.uptime_s) + "</div>" +
+      "<div class='brow'><a class='btn sec sm' href='http://" + esc(x.m.ip) + "/' target='_blank'>Open</a><button class='btn bad sm' onclick=\"rmSwarm('" + esc(x.m.ip) + "')\">Remove</button></div></div>";
   }).join("");
 }
 
-// ---- BACKUP / RESTORE ----
+// ---- BACKUP / RESTORE / COFFEE / OTA / POWER ----
 async function downloadBackup() {
   try {
     const r = await fetch("/api/backup", { credentials: "same-origin", cache: "no-store" });
-    if (!r.ok) throw new Error("Auth required or failed (" + r.status + ")");
+    if (!r.ok) throw new Error("Sign in first (HTTP " + r.status + ")");
     const obj = await r.json();
     const sw = getSwarm();
     if (sw.length) obj.hcukos_swarm = sw;
+    obj.hcukos_celebrations = getCel();
     const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "hcukos-cyd-settings.json";
     a.click();
-    URL.revokeObjectURL(a.href);
     toast("Backup downloaded");
   } catch (e) { toast(e.message, true); }
 }
 
 async function restoreBackup() {
   const f = el("restFile").files[0];
-  if (!f) { toast("Choose a JSON backup file first", true); return; }
+  if (!f) { toast("Choose a settings .json file first", true); return; }
   try {
     const txt = await f.text();
     const parsed = JSON.parse(txt);
     if (Array.isArray(parsed.hcukos_swarm)) setSwarm(parsed.hcukos_swarm);
+    if (parsed.hcukos_celebrations) { localStorage.setItem(CEL_KEY, JSON.stringify(parsed.hcukos_celebrations)); initCelUi(); }
     const fd = new FormData();
     fd.append("backup", f, f.name);
     const r = await fetch("/api/restore", { method: "POST", credentials: "same-origin", body: fd });
     const msg = await r.text();
     if (!r.ok) throw new Error(msg || ("HTTP " + r.status));
-    toast("Settings restored!");
-    loadConfig(false);
-    pollStatus();
+    toast(msg);
+    if (msg.toLowerCase().includes("restart")) setTimeout(() => location.reload(), 3500);
+    else { loadConfig(false); pollStatus(); }
   } catch (e) { toast("Restore failed: " + e.message, true); }
 }
 
-// ---- COFFEE ----
 function copyLn() {
   const addr = el("lnAddr").textContent.trim();
-  const done = () => { el("btnCopyLn").textContent = "COPIED!"; setTimeout(() => { el("btnCopyLn").textContent = "COPY"; }, 2000); };
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(addr).then(done, () => fallbackCopy(addr, done));
-  } else fallbackCopy(addr, done);
+  const done = () => { el("btnCopyLn").textContent = "COPIED!"; setTimeout(() => { el("btnCopyLn").textContent = "COPY"; }, 1800); toast("Lightning address copied"); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(addr).then(done).catch(() => fallbackCopy(addr, done));
+  else fallbackCopy(addr, done);
 }
 function fallbackCopy(t, done) {
   const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select();
-  try { document.execCommand("copy"); done(); } catch {} a.remove();
+  try { document.execCommand("copy"); done(); } catch { toast("Select and copy manually", true); }
+  a.remove();
 }
 
-// ---- OTA & POWER ----
 function uploadOta() {
   const f = el("otaFile").files[0];
-  if (!f) { toast("Choose a *-app-update.bin file first", true); return; }
+  if (!f) { toast("Choose an *-app-update.bin file first", true); return; }
   const x = new XMLHttpRequest(), fd = new FormData();
   fd.append("firmware", f, f.name);
   el("otaBarWrap").classList.remove("hide");
-  el("otaBar").style.width = "0%";
   el("otaMsg").textContent = "Uploading " + f.name + "...";
-  x.upload.onprogress = ev => {
-    if (ev.lengthComputable) el("otaBar").style.width = Math.round(ev.loaded * 100 / ev.total) + "%";
-  };
+  x.upload.onprogress = e => { if (e.lengthComputable) el("otaBar").style.width = Math.round((e.loaded / e.total) * 100) + "%"; };
   x.onload = () => {
-    el("otaMsg").textContent = x.responseText || ("HTTP " + x.status);
-    if (x.status === 200) { toast("Update flashed! Rebooting..."); setTimeout(() => location.reload(), 8000); }
-    else toast("OTA failed", true);
+    if (x.status === 200) { el("otaBar").style.width = "100%"; el("otaMsg").textContent = x.responseText; toast("OTA flashed! Rebooting..."); setTimeout(() => location.reload(), 6500); }
+    else { el("otaMsg").textContent = x.responseText || ("Error " + x.status); toast("OTA failed", true); }
   };
-  x.onerror = () => { el("otaMsg").textContent = "Upload error"; toast("Upload error", true); };
+  x.onerror = () => { el("otaMsg").textContent = "Network error during upload"; toast("OTA upload error", true); };
   x.open("POST", "/update");
   x.withCredentials = true;
   x.send(fd);
@@ -980,55 +1349,53 @@ async function askPower(kind) {
   if (pwArm !== kind) {
     pwArm = kind;
     btn.textContent = kind === "reboot" ? "Confirm Reboot?" : "Confirm Factory Reset?";
-    setTimeout(() => { if (pwArm === kind) { pwArm = ""; btn.textContent = kind === "reboot" ? "Reboot" : "Factory Reset"; } }, 5000);
+    setTimeout(() => { if (pwArm === kind) { pwArm = null; btn.textContent = kind === "reboot" ? "Reboot" : "Factory Reset"; } }, 5000);
     return;
   }
-  pwArm = "";
+  pwArm = null;
   try {
     const r = await fetch(kind === "reboot" ? "/api/reboot" : "/api/factory-reset", { method: "POST", credentials: "same-origin" });
     if (!r.ok) throw new Error("Auth required or failed (" + r.status + ")");
     toast(kind === "reboot" ? "Rebooting miner..." : "Factory reset complete, rebooting...");
-    setTimeout(() => location.reload(), 6000);
+    setTimeout(() => location.reload(), 5500);
   } catch (e) { toast(e.message, true); }
 }
 
-// ---- BOOT ----
+// ---- INIT ----
+initCelUi();
 const initHash = (location.hash || "").replace("#", "");
-if (["dash","pools","best","swarm","disp","sys"].includes(initHash)) switchTab(initHash);
+if (["dash", "pools", "best", "swarm", "disp", "sys"].includes(initHash)) switchTab(initHash);
 loadHistory();
 pollStatus();
 setInterval(pollStatus, 3000);
-setInterval(() => { if (curTab === "best") pollBest(); if (curTab === "swarm") pollSwarm(); }, 5000);
+setInterval(() => { if (curTab === "best") pollBest(); if (curTab === "swarm") pollSwarm(); }, 10000);
 `;
 
-// Validate JS syntax with node --check!
+// Syntax-check JS before embedding
 const tmpJs = path.join(os.tmpdir(), "hcukos_cyd_ui_check.js");
 fs.writeFileSync(tmpJs, JS, "utf8");
 execFileSync(process.execPath, ["--check", tmpJs], { stdio: "inherit" });
 fs.unlinkSync(tmpJs);
 
-const HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hcukOS CYD</title><style>${CSS.trim()}</style></head><body class="t0">${HTML_BODY.trim()}<script>${JS.trim()}</script></body></html>`;
+const HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hcukOS CYD</title><style>${CSS}</style></head><body class="t0">${HTML_BODY}<script>${JS}</script></body></html>`;
 
 const gz = zlib.gzipSync(Buffer.from(HTML, "utf8"), { level: 9 });
 const bytes = [];
 for (let i = 0; i < gz.length; i += 16) {
-  bytes.push("  " + Array.from(gz.subarray(i, i + 16)).map(b => "0x" + b.toString(16).padStart(2, "0")).join(","));
+  bytes.push("  " + Array.from(gz.subarray(i, i + 16), b => "0x" + b.toString(16).padStart(2, "0")).join(", "));
 }
 
 const outPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../src/hcukosWebUi.h");
 const header = `#pragma once
-// Auto-generated by tools/build_web_ui.mjs — DO NOT EDIT BY HAND.
-// Tabit-style Set B Web GUI for hcukOS-CYD (gzipped PROGMEM, zero heap cost).
-// Raw HTML+CSS+JS: ${HTML.length} bytes -> Gzipped PROGMEM: ${gz.length} bytes.
+// Auto-generated by tools/build_web_ui.mjs — do not hand-edit.
+// hcukOS CYD v0.1.0-beta.3 Tabit-style Set B Web GUI (raw: ${HTML.length} B, gzip: ${gz.length} B)
+// Designed, directed, and hardware-tested by @HashChaserUK · Built with Grok Bot
 #include <Arduino.h>
-#include <stddef.h>
-#include <stdint.h>
 
 static const size_t HCUKOS_UI_GZ_LEN = ${gz.length};
-static const uint8_t HCUKOS_UI_GZ[${gz.length}] PROGMEM = {
+static const uint8_t HCUKOS_UI_GZ[] PROGMEM = {
 ${bytes.join(",\n")}
 };
 `;
-
 fs.writeFileSync(outPath, header, "utf8");
-console.log(`Generated ${outPath}: raw=${HTML.length} B, gzipped=${gz.length} B (node --check OK)`);
+console.log(`Wrote ${outPath} (raw ${HTML.length} bytes -> gzip ${gz.length} bytes)`);

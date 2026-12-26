@@ -35,6 +35,12 @@
 #define DEFAULT_NIGHTDIM	false
 #define DEFAULT_NIGHTBRIGHTNESS	40	// backlight duty 1-255
 #define DEFAULT_NIGHTFADE	60	// minutes, half before and half after sunset / sunrise
+#define DEFAULT_QUIETHOURS	false
+#define DEFAULT_QUIETSTART	1320	// 22:00 (minutes since midnight)
+#define DEFAULT_QUIETEND	420	// 07:00 (minutes since midnight)
+#define DEFAULT_QUIETMODE	0	// 0 = dim, 1 = screen off
+#define DEFAULT_QUIETBRIGHTNESS	20	// backlight duty 1-255 when dimmed
+#define DEFAULT_HIDEDEFPWBANNER	false
 #define LED_MODE_OFF		0
 #define LED_MODE_STATUS		1	// red at start-up, blue while connecting, blinks the colour while mining
 #define LED_MODE_STEADY		2	// the colour, always on
@@ -98,6 +104,14 @@
 #define JSON_SPIFFS_KEY_WEBTHEME	"webTheme"
 #define JSON_SPIFFS_KEY_FAILBACKMIN	"failbackMin"
 #define JSON_SPIFFS_KEY_BACKUPENABLED	"backupEnabled"
+#define JSON_SPIFFS_KEY_DEVICENAME	"deviceName"
+#define JSON_SPIFFS_KEY_CUSTOMPOOLURL	"customPoolUrl"
+#define JSON_SPIFFS_KEY_HIDEDEFPWBANNER	"hideDefPwBanner"
+#define JSON_SPIFFS_KEY_QUIETHOURS	"quietHours"
+#define JSON_SPIFFS_KEY_QUIETSTART	"quietStart"
+#define JSON_SPIFFS_KEY_QUIETEND	"quietEnd"
+#define JSON_SPIFFS_KEY_QUIETMODE	"quietMode"
+#define JSON_SPIFFS_KEY_QUIETBRIGHTNESS	"quietBright"
 #define DEFAULT_SUGGESTDIFF	0.001	// Schedar / hcuk-umbrel-pool honours >= 0.001 for NerdMiner-class devices
 #define DEFAULT_WEBTHEME	0	// 0 Dark Navy, 1 Cyber, 2 Clean
 #define DEFAULT_FAILBACKMIN	10	// minutes on the backup between main-pool rechecks
@@ -152,6 +166,15 @@ struct TSettings
 	String MqttUser{ "" };
 	String MqttPass{ "" };
 	String MqttTopic{ "" };
+	// hcukOS beta.3: unified device name, custom pool link override, default-pw banner & Quiet Hours
+	String DeviceName{ "" };
+	String CustomPoolUrl{ "" };
+	bool hideDefaultPwBanner{ DEFAULT_HIDEDEFPWBANNER };
+	bool quietHours{ DEFAULT_QUIETHOURS };
+	int QuietStartMin{ DEFAULT_QUIETSTART };
+	int QuietEndMin{ DEFAULT_QUIETEND };
+	int QuietMode{ DEFAULT_QUIETMODE };
+	int QuietBrightness{ DEFAULT_QUIETBRIGHTNESS };
 };
 
 #endif // _STORAGE_H_

@@ -9,6 +9,8 @@
 
 #include "wManager.h"
 #include "webConfig.h"
+#include "hcukosCyd.h"
+#include <time.h>
 #include "monitor.h"
 #include "drivers/displays/display.h"
 #include "drivers/storage/SDCard.h"
@@ -362,6 +364,8 @@ void init_WifiManager()
 
         // Always-on LAN settings page -- lets the user change pool/wallet/etc.
         // later without re-entering the device's own setup AP.
+        hcukApplyHostname();
+        configTime(0, 0, "pool.ntp.org", "europe.pool.ntp.org", "time.cloudflare.com");
         setup_webConfig();
     }
 

@@ -8,6 +8,7 @@
 #include "ShaTests/nerdSHA256plus.h"
 #include "stratum.h"
 #include "mining.h"
+#include "hcukosLogic.h"
 #include "hcukosCyd.h"
 #include "utils.h"
 #include "monitor.h"
@@ -235,6 +236,7 @@ static void copyPoolSettings(TSettings &to, const TSettings &from)
   to.SuggestDiff = from.SuggestDiff;
   to.FailbackMin = from.FailbackMin;
   to.BackupEnabled = from.BackupEnabled;
+  to.DeviceName = from.DeviceName;
 }
 
 // Backup pool (see mining.h). Only the stratum task changes these.
@@ -271,6 +273,12 @@ static const char *activePoolPassword(void)
 static const char *activePoolWallet(void)
 {
   return (s_onBackup && Settings.BackupWallet[0]) ? Settings.BackupWallet : Settings.BtcWallet;
+}
+
+void activePoolWalletCopy(char *out, size_t outSize)
+{
+  std::lock_guard<std::mutex> lock(g_settingsMutex);
+  hcukFormatStratumWorker(activePoolWallet(), Settings.DeviceName.c_str(), out, outSize);
 }
 
 // hcukOS: configured mining.suggest_difficulty (falls back to the upstream default).
@@ -380,7 +388,8 @@ static bool takePoolChange(void)
   const bool mainChanged = n.PoolAddress != Settings.PoolAddress || n.PoolPort != Settings.PoolPort ||
                            strcmp(n.BtcWallet, Settings.BtcWallet) != 0 ||
                            strcmp(n.PoolPassword, Settings.PoolPassword) != 0 ||
-                           n.SuggestDiff != Settings.SuggestDiff; // hcukOS: re-suggest on reconnect
+                           n.SuggestDiff != Settings.SuggestDiff || // hcukOS: re-suggest on reconnect
+                           (n.DeviceName != Settings.DeviceName && strchr(n.BtcWallet, '.') == nullptr);
   const bool backupChanged = n.BackupPoolAddress != Settings.BackupPoolAddress ||
                              n.BackupPoolPort != Settings.BackupPoolPort ||
                              strcmp(n.BackupPoolPassword, Settings.BackupPoolPassword) != 0 ||
@@ -716,7 +725,7 @@ void runStratumWorker(void *name) {
         continue;
       }
 
-      strlcpy(mWorker.wName, activePoolWallet(), sizeof(mWorker.wName));
+      hcukFormatStratumWorker(activePoolWallet(), Settings.DeviceName.c_str(), mWorker.wName, sizeof(mWorker.wName));
       strlcpy(mWorker.wPass, activePoolPassword(), sizeof(mWorker.wPass));
       // STEP 2: Pool authorize work (Block Info)
       s_authorized = -1;

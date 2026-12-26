@@ -88,10 +88,18 @@ void initDisplay()
 #include "../storage/storage.h"
 #include "../../monitor.h"
 #include "../../sunTimes.h"
+#include "../../hcukosLogic.h"
 extern TSettings Settings;
 
 static volatile uint32_t s_lastScreenActivity = 0; // millis(); 0 = boot
 static volatile int s_backlightLevel = -1;         // duty the lit screen is at; -1 = not worked out yet
+static volatile bool s_quietActive = false;        // currently inside NTP Quiet Hours window
+static volatile bool s_quietSleptScreen = false;   // screen was turned off by Quiet Hours (wake automatically when window ends)
+
+bool hcukQuietHoursActive()
+{
+  return s_quietActive;
+}
 
 static bool nightDimLocationSet()
 {
@@ -134,16 +142,54 @@ bool wakeScreen()
 
 void backlightTick()
 {
-  // Brightness (also when changed on the LAN settings page) and night
-  // dimming. A screen that has been switched off stays off; one that is
-  // only dark because the level was 0 follows the new level.
-  const int level = targetBacklightLevel(true);
-  if (level != s_backlightLevel)
+  // Quiet Hours schedule (driven by NTP local clock): dim or sleep overnight,
+  // and automatically wake back up when Quiet Hours end or are disabled.
+  bool inQuiet = false;
+  if (Settings.quietHours)
   {
-    const bool lit = ledcRead(0) > 0 || s_backlightLevel == 0;
+    int hh = 0, mi = 0, ss = 0, dd = 0, mo = 0, yy = 0;
+    if (getLocalClock(hh, mi, ss, dd, mo, yy))
+    {
+      inQuiet = hcukIsInQuietHours(hh * 60 + mi, Settings.QuietStartMin, Settings.QuietEndMin);
+    }
+  }
+  const bool wasQuiet = s_quietActive;
+  s_quietActive = inQuiet;
+
+  int level = targetBacklightLevel(true);
+  if (inQuiet && Settings.QuietMode == 0)
+  {
+    // Dim mode during Quiet Hours
+    level = constrain(Settings.QuietBrightness, 1, 255);
+  }
+
+  if (inQuiet && Settings.QuietMode == 1)
+  {
+    // Screen-off mode: put screen to sleep on entering Quiet Hours
+    if (!wasQuiet && ledcRead(0) > 0)
+    {
+      ledcWrite(0, 0);
+      s_quietSleptScreen = true;
+    }
     s_backlightLevel = level;
-    if (lit)
+  }
+  else
+  {
+    // Leaving Quiet Hours (or switched from Screen-off to Dim / disabled): wake cleanly
+    if (s_quietSleptScreen && (!inQuiet || Settings.QuietMode == 0))
+    {
+      s_quietSleptScreen = false;
+      s_backlightLevel = level;
       ledcWrite(0, level);
+      noteScreenActivity();
+    }
+    else if (level != s_backlightLevel)
+    {
+      const bool lit = ledcRead(0) > 0 || s_backlightLevel == 0;
+      s_backlightLevel = level;
+      if (lit)
+        ledcWrite(0, level);
+    }
   }
 
   const int minutes = Settings.ScreenTimeout;
@@ -244,3 +290,7 @@ void doLedStuff(unsigned long frame)
 {
   currentDisplayDriver->doLedStuff(frame);
 }
+
+#ifndef HAS_BACKLIGHT_CONTROL
+bool hcukQuietHoursActive() { return false; }
+#endif

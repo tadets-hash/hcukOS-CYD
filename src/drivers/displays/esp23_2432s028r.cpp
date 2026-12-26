@@ -1278,6 +1278,17 @@ void esp32_2432S028R_DoLedStuff(unsigned long frame)
         setAccent(a);
     }
   }
+  if (g_hcukInvertDirty) // hcukOS: live TFT colour invert on Core 0 without reboot/mining stall
+  {
+    g_hcukInvertDirty = false;
+    invertColors = Settings.invertColors;
+#ifdef TFT_INVERSION_ON
+    const bool panelInverted = !invertColors;
+#else
+    const bool panelInverted = invertColors;
+#endif
+    tft.invertDisplay(panelInverted);
+  }
   if (uiLive)
     saveUiPrefs();
 

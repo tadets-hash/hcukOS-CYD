@@ -50,7 +50,7 @@ bool nvMemory::saveConfig(TSettings* Settings)
         Serial.println(F("SPIFS: Saving configuration."));
 
         // Create a JSON document (on the heap: it has outgrown a small stack)
-        DynamicJsonDocument json(3072); // room for the MQTT fields too
+        DynamicJsonDocument json(4096); // room for the MQTT fields too
         json[JSON_SPIFFS_KEY_POOLURL] = Settings->PoolAddress;
         json[JSON_SPIFFS_KEY_POOLPORT] = Settings->PoolPort;
         json[JSON_SPIFFS_KEY_POOLPASS] = Settings->PoolPassword;
@@ -63,6 +63,14 @@ bool nvMemory::saveConfig(TSettings* Settings)
         json[JSON_SPIFFS_KEY_WEBTHEME] = Settings->WebTheme;
         json[JSON_SPIFFS_KEY_FAILBACKMIN] = Settings->FailbackMin;
         json[JSON_SPIFFS_KEY_BACKUPENABLED] = Settings->BackupEnabled;
+        json[JSON_SPIFFS_KEY_DEVICENAME] = Settings->DeviceName;
+        json[JSON_SPIFFS_KEY_CUSTOMPOOLURL] = Settings->CustomPoolUrl;
+        json[JSON_SPIFFS_KEY_HIDEDEFPWBANNER] = Settings->hideDefaultPwBanner;
+        json[JSON_SPIFFS_KEY_QUIETHOURS] = Settings->quietHours;
+        json[JSON_SPIFFS_KEY_QUIETSTART] = Settings->QuietStartMin;
+        json[JSON_SPIFFS_KEY_QUIETEND] = Settings->QuietEndMin;
+        json[JSON_SPIFFS_KEY_QUIETMODE] = Settings->QuietMode;
+        json[JSON_SPIFFS_KEY_QUIETBRIGHTNESS] = Settings->QuietBrightness;
         json[JSON_SPIFFS_KEY_WEBPASSWORD] = Settings->WebPassword;
         json[JSON_SPIFFS_KEY_MQTTENABLED] = Settings->MqttEnabled;
         json[JSON_SPIFFS_KEY_MQTTHOST] = Settings->MqttHost;
@@ -157,7 +165,7 @@ bool nvMemory::loadConfig(TSettings* Settings)
             if (configFile)
             {
                 Serial.println("SPIFS: Loading config file");
-                DynamicJsonDocument json(3072); // room for the MQTT fields too
+                DynamicJsonDocument json(4096); // room for MQTT + hcukOS beta.3 fields
                 DeserializationError error = deserializeJson(json, configFile);
                 configFile.close();
                 printConfig(json);
@@ -184,6 +192,14 @@ bool nvMemory::loadConfig(TSettings* Settings)
                     Settings->WebTheme = constrain(json[JSON_SPIFFS_KEY_WEBTHEME] | DEFAULT_WEBTHEME, 0, 2);
                     Settings->FailbackMin = constrain(json[JSON_SPIFFS_KEY_FAILBACKMIN] | DEFAULT_FAILBACKMIN, 1, 1440);
                     Settings->BackupEnabled = json.containsKey(JSON_SPIFFS_KEY_BACKUPENABLED) ? json[JSON_SPIFFS_KEY_BACKUPENABLED].as<bool>() : DEFAULT_BACKUPENABLED;
+                    Settings->DeviceName = json[JSON_SPIFFS_KEY_DEVICENAME] | Settings->DeviceName;
+                    Settings->CustomPoolUrl = json[JSON_SPIFFS_KEY_CUSTOMPOOLURL] | Settings->CustomPoolUrl;
+                    Settings->hideDefaultPwBanner = json[JSON_SPIFFS_KEY_HIDEDEFPWBANNER] | DEFAULT_HIDEDEFPWBANNER;
+                    Settings->quietHours = json[JSON_SPIFFS_KEY_QUIETHOURS] | DEFAULT_QUIETHOURS;
+                    Settings->QuietStartMin = constrain(json[JSON_SPIFFS_KEY_QUIETSTART] | DEFAULT_QUIETSTART, 0, 1439);
+                    Settings->QuietEndMin = constrain(json[JSON_SPIFFS_KEY_QUIETEND] | DEFAULT_QUIETEND, 0, 1439);
+                    Settings->QuietMode = constrain(json[JSON_SPIFFS_KEY_QUIETMODE] | DEFAULT_QUIETMODE, 0, 1);
+                    Settings->QuietBrightness = constrain(json[JSON_SPIFFS_KEY_QUIETBRIGHTNESS] | DEFAULT_QUIETBRIGHTNESS, 1, 255);
                     Settings->WebPassword = json[JSON_SPIFFS_KEY_WEBPASSWORD] | DEFAULT_WEBPASSWORD;
                     if (Settings->WebPassword.isEmpty())
                         Settings->WebPassword = DEFAULT_WEBPASSWORD;

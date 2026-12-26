@@ -1,13 +1,11 @@
 #pragma once
-// hcukOS CYD: Tabit-style Set B web UI (gzipped PROGMEM), flash-persisted Best Shares,
-// JSON config API, settings backup/restore and dual-OTA web firmware updates.
+// hcukOS CYD: Tabit-style Set B web UI (gzipped PROGMEM), flash-persisted Best Shares
+// + 365-day UTC daily ring, JSON config API, settings backup/restore and dual-OTA web updates.
 // Designed, directed, and hardware-tested by @HashChaserUK · Built with Grok Bot
 #include <Arduino.h>
 #include <WebServer.h>
 #include "drivers/devices/device.h"
-
-#define HCUKOS_CYD_VERSION "v0.1.0-beta.2"
-#define HCUKOS_CREDIT "Designed, directed, and hardware-tested by @HashChaserUK \xC2\xB7 Built with Grok Bot"
+#include "hcukosLogic.h"
 
 #if defined(ESP32_2432S028_2USB)
 #define HCUKOS_BOARD_NAME "CYD 2-USB"
@@ -25,7 +23,7 @@
 
 void hcukRegisterRoutes(WebServer &server);
 
-// Flash-persisted Best Shares (NVS namespace "hcuk_bs", throttled writes on Core 0).
+// Flash-persisted Best Shares (NVS namespace "hcuk_bs" + SPIFFS 365-day ring, throttled writes on Core 0).
 void hcukBestSharesInit();
 void hcukBestSharesTick();
 void hcukRecordBestShare(double diff, bool isBlock, const char *pool, bool isBackup);
@@ -33,7 +31,14 @@ double hcukSessionBest();
 double hcukAllTimeBest();
 uint32_t hcukAllTimeBlocks();
 
-// TFT accent (CYD only): stored in the display driver's own NVS namespace.
+// Unified Device Name -> WiFi hostname + mDNS
+void hcukApplyHostname();
+
+// Quiet Hours active state (driven by display.cpp backlightTick on Core 0)
+bool hcukQuietHoursActive();
+
+// TFT accent & live colour invert (CYD only)
 int hcukTftAccent();
 void hcukSetTftAccent(int idx);
 extern volatile bool g_hcukAccentDirty;
+extern volatile bool g_hcukInvertDirty;

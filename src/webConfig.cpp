@@ -223,7 +223,7 @@ static void handleSave()
     hcukSetTftAccent(constrain(webCfgServer.arg("tftaccent").toInt(), 0, 5));
 #endif
 
-  const bool restart = next.invertColors != before.invertColors || next.flipDisplay != before.flipDisplay;
+  const bool restart = next.flipDisplay != before.flipDisplay;
   if (!restart)
   {
     const bool poolChanged = next.PoolAddress != before.PoolAddress || next.PoolPort != before.PoolPort ||
@@ -382,7 +382,29 @@ void fillMinerStatusJson(JsonDocument &doc)
     doc["backup_enabled"] = ps.BackupEnabled;
     doc["backup_configured"] = !ps.BackupPoolAddress.isEmpty() && ps.BackupPoolPort > 0;
     doc["failback_min"] = ps.FailbackMin;
-    doc["jff_default"] = (strcmp(ps.BtcWallet, DEFAULT_WALLETID) == 0);
+    doc["jff_default"] = hcukIsFactoryDefault(ps.PoolAddress.c_str(), ps.PoolPort, ps.BtcWallet);
+    doc["device_name"] = ps.DeviceName;
+    {
+      char hostBuf[40];
+      hcukSanitizeHostname(ps.DeviceName.c_str(), hostBuf, sizeof(hostBuf));
+      doc["hostname"] = hostBuf;
+    }
+    doc["default_password"] = (Settings.WebPassword == DEFAULT_WEBPASSWORD);
+    doc["hide_def_pw_banner"] = Settings.hideDefaultPwBanner;
+    doc["custom_pool_url"] = Settings.CustomPoolUrl;
+    doc["quiet_hours_active"] = hcukQuietHoursActive();
+#ifdef NO_DISPLAY
+    doc["led_enabled"] = Settings.statusLed;
+#elif defined(HAS_RGB_LED)
+    doc["led_enabled"] = (Settings.ledMode != LED_MODE_OFF);
+#else
+    doc["led_enabled"] = true;
+#endif
+    {
+      char wBuf[128];
+      activePoolWalletCopy(wBuf, sizeof(wBuf));
+      pool["wallet"] = wBuf;
+    }
     doc["session_best"] = hcukSessionBest();
     doc["all_time_best"] = hcukAllTimeBest();
     doc["all_time_blocks"] = hcukAllTimeBlocks();
@@ -420,11 +442,10 @@ void fillMinerStatusJson(JsonDocument &doc)
 static void handleStatus()
 {
   noteWebMonitorPoll(); // the live monitor (or a script) is watching
-  DynamicJsonDocument doc(2560);
+  DynamicJsonDocument doc(3072);
   fillMinerStatusJson(doc);
   String out;
   serializeJson(doc, out);
-  webCfgServer.sendHeader("Access-Control-Allow-Origin", "*");
   webCfgServer.sendHeader("Access-Control-Allow-Origin", "*");
   webCfgServer.sendHeader("Cache-Control", "no-store");
   webCfgServer.send(200, "application/json", out);
