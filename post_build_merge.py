@@ -73,10 +73,11 @@ def get_memory_layout(esp_type):
             'firmware': 0x10000
         }
     elif esp_type == 'ESP32-S3':
-        # ESP32-S3: Bootloader at 0x0000, no boot_app0
+        # ESP32-S3: Bootloader at 0x0000, partitions at 0x8000, boot_app0 at 0xE000 (for dual-OTA), app at 0x10000
         return {
             'bootloader': 0x0000,
             'partitions': 0x8000,
+            'boot_app0': 0xE000,
             'firmware': 0x10000
         }
     else:

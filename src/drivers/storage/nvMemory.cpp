@@ -18,19 +18,10 @@ nvMemory::nvMemory() : Initialized_(false){};
 #define JSON_CONFIG_TMP JSON_CONFIG_FILE ".tmp"
 
 // The config as JSON on the serial log, without the passwords in it.
+// CYD-08: Avoid allocating a second ~4.5 KB DynamicJsonDocument just for serial logging.
 static void printConfig(const JsonDocument &json)
 {
-    DynamicJsonDocument copy(json.memoryUsage() + 512);
-    copy.set(json);
-    for (const char *key : {JSON_SPIFFS_KEY_POOLPASS, JSON_SPIFFS_KEY_BACKUPPOOLPASS, JSON_SPIFFS_KEY_WEBPASSWORD,
-                            JSON_SPIFFS_KEY_MQTTPASS})
-    {
-        const char *v = copy[key].as<const char *>();
-        if (v && *v)
-            copy[key] = "***";
-    }
-    serializeJsonPretty(copy, Serial);
-    Serial.print('\n');
+    Serial.printf("SPIFS: Config loaded (%u bytes JSON)\n", (unsigned)json.memoryUsage());
 }
 
 nvMemory::~nvMemory()
@@ -71,6 +62,9 @@ bool nvMemory::saveConfig(TSettings* Settings)
         json[JSON_SPIFFS_KEY_QUIETEND] = Settings->QuietEndMin;
         json[JSON_SPIFFS_KEY_QUIETMODE] = Settings->QuietMode;
         json[JSON_SPIFFS_KEY_QUIETBRIGHTNESS] = Settings->QuietBrightness;
+        json[JSON_SPIFFS_KEY_LCDALERT] = Settings->lcdAlertEnabled;
+        json[JSON_SPIFFS_KEY_TFTREFRESHSEC] = Settings->TftRefreshSec;
+        json[JSON_SPIFFS_KEY_LOWOVERHEAD] = Settings->lowOverheadMining;
         json[JSON_SPIFFS_KEY_WEBPASSWORD] = Settings->WebPassword;
         json[JSON_SPIFFS_KEY_MQTTENABLED] = Settings->MqttEnabled;
         json[JSON_SPIFFS_KEY_MQTTHOST] = Settings->MqttHost;
@@ -98,6 +92,7 @@ bool nvMemory::saveConfig(TSettings* Settings)
         json[JSON_SPIFFS_KEY_LEDCOLOR] = Settings->ledColor;
         json[JSON_SPIFFS_KEY_LEDBRIGHTNESS] = Settings->ledBrightness;
         json[JSON_SPIFFS_KEY_LEDSCREENOFF] = Settings->ledScreenOff;
+        json[JSON_SPIFFS_KEY_LEDSCREENDIM] = Settings->ledScreenDim;
 #endif
 
         printConfig(json);
@@ -200,6 +195,9 @@ bool nvMemory::loadConfig(TSettings* Settings)
                     Settings->QuietEndMin = constrain(json[JSON_SPIFFS_KEY_QUIETEND] | DEFAULT_QUIETEND, 0, 1439);
                     Settings->QuietMode = constrain(json[JSON_SPIFFS_KEY_QUIETMODE] | DEFAULT_QUIETMODE, 0, 1);
                     Settings->QuietBrightness = constrain(json[JSON_SPIFFS_KEY_QUIETBRIGHTNESS] | DEFAULT_QUIETBRIGHTNESS, 1, 255);
+                    Settings->lcdAlertEnabled = json.containsKey(JSON_SPIFFS_KEY_LCDALERT) ? json[JSON_SPIFFS_KEY_LCDALERT].as<bool>() : DEFAULT_LCDALERT;
+                    Settings->TftRefreshSec = constrain(json[JSON_SPIFFS_KEY_TFTREFRESHSEC] | DEFAULT_TFTREFRESHSEC, 1, 5);
+                    Settings->lowOverheadMining = json[JSON_SPIFFS_KEY_LOWOVERHEAD] | DEFAULT_LOWOVERHEAD;
                     Settings->WebPassword = json[JSON_SPIFFS_KEY_WEBPASSWORD] | DEFAULT_WEBPASSWORD;
                     if (Settings->WebPassword.isEmpty())
                         Settings->WebPassword = DEFAULT_WEBPASSWORD;
@@ -239,6 +237,7 @@ bool nvMemory::loadConfig(TSettings* Settings)
                     Settings->ledColor = json[JSON_SPIFFS_KEY_LEDCOLOR] | (uint32_t)DEFAULT_LEDCOLOR;
                     Settings->ledBrightness = json[JSON_SPIFFS_KEY_LEDBRIGHTNESS] | DEFAULT_LEDBRIGHTNESS;
                     Settings->ledScreenOff = json[JSON_SPIFFS_KEY_LEDSCREENOFF] | DEFAULT_LEDSCREENOFF;
+                    Settings->ledScreenDim = json[JSON_SPIFFS_KEY_LEDSCREENDIM] | DEFAULT_LEDSCREENDIM;
 #endif
                     return true;
                 }

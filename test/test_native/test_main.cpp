@@ -507,7 +507,7 @@ static void test_hcukos_stratum_user_agent()
   client.toRead.push_back("{\"id\":1,\"result\":[[[\"mining.notify\",\"deadbeef\"]],\"01020304\",4],\"error\":null}");
   mining_subscribe sub = init_mining_subscribe();
   TEST_ASSERT_TRUE(tx_mining_subscribe(client, sub));
-  TEST_ASSERT_NOT_NULL_MESSAGE(strstr(client.sent.c_str(), "\"hcukOS/0.1.0-beta.3 (CYD)\""), client.sent.c_str());
+  TEST_ASSERT_NOT_NULL_MESSAGE(strstr(client.sent.c_str(), "\"hcukOS/0.1.0-beta.4 (CYD)\""), client.sent.c_str());
   TEST_ASSERT_NULL_MESSAGE(strstr(client.sent.c_str(), "NerdMinerV2"), client.sent.c_str());
 }
 
@@ -558,34 +558,33 @@ static void test_hcukos_stepped_highlight_rule()
   TEST_ASSERT_EQUAL_UINT32(1, s1.historyDays);
   TEST_ASSERT_TRUE(s1.lit1d);
   TEST_ASSERT_FALSE(s1.lit7d);
-  TEST_ASSERT_FALSE(s1.lit30d);
 
-  // Day 2 (>1d): 1D + 7D lit
-  RollingBestSummary s2 = hcukDailyRingComputeRolling(ring, d0 + 1, 0);
-  TEST_ASSERT_EQUAL_UINT32(2, s2.historyDays);
-  TEST_ASSERT_TRUE(s2.lit7d);
-  TEST_ASSERT_FALSE(s2.lit30d);
-
-  // Day 7: 30D still dimmed; Day 8 (>7d): 30D lit
+  // Stepped boundaries matching NerdQX: >1, >7, >30, >60, >90, >120, >150, >180, >210, >240, >270, >300, >330
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 1, 0).lit7d);
   TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 6, 0).lit30d);
   TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 7, 0).lit30d);
-  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 7, 0).lit60d);
-
-  // Day 30 vs Day 31 (>30d): 60D
   TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 29, 0).lit60d);
   TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 30, 0).lit60d);
-
-  // Day 60 vs Day 61 (>60d): 90D
   TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 59, 0).lit90d);
   TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 60, 0).lit90d);
-
-  // Day 90 vs Day 91 (>90d): 180D
-  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 89, 0).lit180d);
-  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 90, 0).lit180d);
-
-  // Day 180 vs Day 181 (>180d): 365D
-  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 179, 0).lit365d);
-  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 180, 0).lit365d);
+  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 89, 0).lit120d);
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 90, 0).lit120d);
+  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 119, 0).lit150d);
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 120, 0).lit150d);
+  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 149, 0).lit180d);
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 150, 0).lit180d);
+  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 179, 0).lit210d);
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 180, 0).lit210d);
+  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 209, 0).lit240d);
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 210, 0).lit240d);
+  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 239, 0).lit270d);
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 240, 0).lit270d);
+  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 269, 0).lit300d);
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 270, 0).lit300d);
+  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 299, 0).lit330d);
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 300, 0).lit330d);
+  TEST_ASSERT_FALSE(hcukDailyRingComputeRolling(ring, d0 + 329, 0).lit365d);
+  TEST_ASSERT_TRUE(hcukDailyRingComputeRolling(ring, d0 + 330, 0).lit365d);
 }
 
 static void test_hcukos_quiet_hours_window()
@@ -667,6 +666,35 @@ static void test_hcukos_beta3_config_round_trip()
   TEST_ASSERT_EQUAL_INT(15, loaded.QuietBrightness);
 }
 
+
+static void test_hcukos_semver_compare()
+{
+  TEST_ASSERT_EQUAL_INT(0, hcukCompareSemver("v0.1.0-beta.4", "0.1.0-beta.4"));
+  TEST_ASSERT_GREATER_THAN(0, hcukCompareSemver("v0.1.0-beta.5", "v0.1.0-beta.4"));
+  TEST_ASSERT_GREATER_THAN(0, hcukCompareSemver("v0.1.0-beta.10", "v0.1.0-beta.9"));
+  TEST_ASSERT_GREATER_THAN(0, hcukCompareSemver("v0.1.0-rc.1", "v0.1.0-beta.9"));
+  TEST_ASSERT_GREATER_THAN(0, hcukCompareSemver("v0.1.0", "v0.1.0-beta.4"));
+  TEST_ASSERT_LESS_THAN(0, hcukCompareSemver("v0.1.0-beta.3", "v0.1.0-beta.4"));
+}
+
+static void test_hcukos_beta4_config_round_trip()
+{
+  nvMemory mem;
+  mem.deleteConfig();
+  TSettings saved;
+  saved.ledScreenDim = true;
+  saved.lcdAlertEnabled = false;
+  saved.TftRefreshSec = 5;
+  saved.lowOverheadMining = true;
+  TEST_ASSERT_TRUE(mem.saveConfig(&saved));
+
+  TSettings loaded;
+  TEST_ASSERT_TRUE(mem.loadConfig(&loaded));
+  TEST_ASSERT_FALSE(loaded.lcdAlertEnabled);
+  TEST_ASSERT_EQUAL_INT(5, loaded.TftRefreshSec);
+  TEST_ASSERT_TRUE(loaded.lowOverheadMining);
+}
+
 int main(int, char **)
 {
   UNITY_BEGIN();
@@ -705,5 +733,7 @@ int main(int, char **)
   RUN_TEST(test_hcukos_factory_default_banner);
   RUN_TEST(test_hcukos_device_name_hostname_and_worker);
   RUN_TEST(test_hcukos_beta3_config_round_trip);
+  RUN_TEST(test_hcukos_semver_compare);
+  RUN_TEST(test_hcukos_beta4_config_round_trip);
   return UNITY_END();
 }

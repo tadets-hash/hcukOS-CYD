@@ -137,6 +137,9 @@ void setup()
   sha_bench_s3_run();
 #endif
 
+  // hcukOS beta.4: ensure full 240 MHz CPU clock for maximum mining throughput
+  setCpuFrequencyMhz(240);
+
   esp_task_wdt_init(WDT_MINER_TIMEOUT, true);
   // Idle task that would reset WDT never runs, because core 0 gets fully utilized
   disableCore0WDT();

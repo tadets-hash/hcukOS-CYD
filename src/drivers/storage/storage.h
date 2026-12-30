@@ -48,6 +48,10 @@
 #define DEFAULT_LEDCOLOR	0xFF0000	// 0xRRGGBB
 #define DEFAULT_LEDBRIGHTNESS	255
 #define DEFAULT_LEDSCREENOFF	false
+#define DEFAULT_LEDSCREENDIM	false
+#define DEFAULT_LCDALERT	true
+#define DEFAULT_TFTREFRESHSEC	2
+#define DEFAULT_LOWOVERHEAD	false
 #define DEFAULT_WEBPASSWORD	DEFAULT_WIFIPW	// LAN settings page login (user admin)
 
 // JSON config files
@@ -87,6 +91,7 @@
 #define JSON_SPIFFS_KEY_LEDCOLOR	"ledColor"
 #define JSON_SPIFFS_KEY_LEDBRIGHTNESS	"ledBrightness"
 #define JSON_SPIFFS_KEY_LEDSCREENOFF	"ledScreenOff"
+#define JSON_SPIFFS_KEY_LEDSCREENDIM	"ledScreenDim"
 #define JSON_SPIFFS_KEY_BACKUPPOOLURL	"backupPoolString"
 #define JSON_SPIFFS_KEY_BACKUPPOOLPORT	"backupPortNumber"
 #define JSON_SPIFFS_KEY_BACKUPPOOLPASS	"backupPoolPassword"
@@ -112,6 +117,9 @@
 #define JSON_SPIFFS_KEY_QUIETEND	"quietEnd"
 #define JSON_SPIFFS_KEY_QUIETMODE	"quietMode"
 #define JSON_SPIFFS_KEY_QUIETBRIGHTNESS	"quietBright"
+#define JSON_SPIFFS_KEY_LCDALERT	"lcdAlert"
+#define JSON_SPIFFS_KEY_TFTREFRESHSEC	"tftRefreshSec"
+#define JSON_SPIFFS_KEY_LOWOVERHEAD	"lowOverhead"
 #define DEFAULT_SUGGESTDIFF	0.001	// Schedar / hcuk-umbrel-pool honours >= 0.001 for NerdMiner-class devices
 #define DEFAULT_WEBTHEME	0	// 0 Dark Navy, 1 Cyber, 2 Clean
 #define DEFAULT_FAILBACKMIN	10	// minutes on the backup between main-pool rechecks
@@ -157,6 +165,7 @@ struct TSettings
 	uint32_t ledColor{ DEFAULT_LEDCOLOR };	// 0xRRGGBB
 	int ledBrightness{ DEFAULT_LEDBRIGHTNESS };	// 1-255
 	bool ledScreenOff{ DEFAULT_LEDSCREENOFF };	// LED off while the screen is off
+	bool ledScreenDim{ DEFAULT_LEDSCREENDIM };	// CYD-05: LED off while the screen is dimmed
 	String WebPassword{ DEFAULT_WEBPASSWORD };	// LAN settings page login, never empty
 	// MQTT (Home Assistant): state published to <MqttTopic>/state, empty topic
 	// = nerdminer/<id>; see mqttPublisher.cpp
@@ -175,6 +184,10 @@ struct TSettings
 	int QuietEndMin{ DEFAULT_QUIETEND };
 	int QuietMode{ DEFAULT_QUIETMODE };
 	int QuietBrightness{ DEFAULT_QUIETBRIGHTNESS };
+	// hcukOS beta.4: LCD alerts, TFT refresh interval (1/2/5s) & low-overhead mining mode
+	bool lcdAlertEnabled{ DEFAULT_LCDALERT };
+	int TftRefreshSec{ DEFAULT_TFTREFRESHSEC };
+	bool lowOverheadMining{ DEFAULT_LOWOVERHEAD };
 };
 
 #endif // _STORAGE_H_

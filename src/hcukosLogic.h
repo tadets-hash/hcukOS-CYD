@@ -1,14 +1,22 @@
 #pragma once
-// hcukOS CYD v0.1.0-beta.3 pure logic helpers (host-testable in pio test -e native).
+// hcukOS CYD/ESP32 v0.1.0-beta.4 pure logic helpers (host-testable in pio test -e native).
 // Designed, directed, and hardware-tested by @HashChaserUK · Built with Grok Bot
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 
-#define HCUKOS_CYD_VERSION "v0.1.0-beta.3"
-#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.3 (CYD)"
+#define HCUKOS_CYD_VERSION "v0.1.0-beta.4"
+#if defined(ESP32_S3_HEADLESS) || defined(CONFIG_IDF_TARGET_ESP32S3)
+#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.4 (ESP32-S3)"
+#elif defined(ESP32_WROOM_HEADLESS) || defined(NO_DISPLAY)
+#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.4 (ESP32)"
+#else
+#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.4 (CYD)"
+#endif
+#define HCUKOS_GITHUB_REPO "tadets-hash/hcukOS-CYD"
 #define HCUKOS_CREDIT "Designed, directed, and hardware-tested by @HashChaserUK \xC2\xB7 Built with Grok Bot"
 #define HCUKOS_FACTORY_POOL_URL "stratum.directpool.io"
 #define HCUKOS_FACTORY_POOL_PORT 3333
@@ -89,7 +97,13 @@ static inline void hcukSanitizeHostname(const char *deviceName, char *out, size_
   while (w > 0 && out[w - 1] == '-') --w;
   if (w == 0)
   {
+#if defined(ESP32_S3_HEADLESS) || defined(CONFIG_IDF_TARGET_ESP32S3)
+    snprintf(out, outSize, "hcukos-esp32s3");
+#elif defined(ESP32_WROOM_HEADLESS) || defined(NO_DISPLAY)
+    snprintf(out, outSize, "hcukos-esp32");
+#else
     snprintf(out, outSize, "hcukos-cyd");
+#endif
   }
   else
   {
@@ -131,6 +145,78 @@ static inline void hcukFormatStratumWorker(const char *wallet, const char *devic
   snprintf(out, outSize, "%s.%s", wallet, worker);
 }
 
+// -------------------------------------------- Full Semver Comparison ------
+// Compares full semver strings including optional leading 'v' and pre-release
+// identifiers (e.g. v0.1.0-beta.4 < v0.1.0-beta.5 < v0.1.0-rc.1 < v0.1.0).
+// Returns >0 if a > b, <0 if a < b, 0 if equal.
+static inline int hcukComparePreId(const char *a, size_t alen, const char *b, size_t blen)
+{
+  bool aNum = alen > 0, bNum = blen > 0;
+  for (size_t i = 0; i < alen; ++i) if (!isdigit((unsigned char)a[i])) { aNum = false; break; }
+  for (size_t i = 0; i < blen; ++i) if (!isdigit((unsigned char)b[i])) { bNum = false; break; }
+  if (aNum && bNum)
+  {
+    long av = strtol(a, nullptr, 10);
+    long bv = strtol(b, nullptr, 10);
+    return (av > bv) ? 1 : (av < bv ? -1 : 0);
+  }
+  if (aNum != bNum) return aNum ? -1 : 1; // SemVer 11.4.3: numeric < non-numeric
+  const size_t n = alen < blen ? alen : blen;
+  for (size_t i = 0; i < n; ++i)
+  {
+    int ca = tolower((unsigned char)a[i]);
+    int cb = tolower((unsigned char)b[i]);
+    if (ca != cb) return (ca > cb) ? 1 : -1;
+  }
+  return (alen > blen) ? 1 : (alen < blen ? -1 : 0);
+}
+
+static inline int hcukCompareSemver(const char *a, const char *b)
+{
+  if (!a) a = "";
+  if (!b) b = "";
+  if (*a == 'v' || *a == 'V') ++a;
+  if (*b == 'v' || *b == 'V') ++b;
+
+  long ma = 0, mia = 0, pa = 0;
+  long mb = 0, mib = 0, pb = 0;
+  const char *ea = a, *eb = b;
+  ma = strtol(ea, (char **)&ea, 10); if (*ea == '.') { ++ea; mia = strtol(ea, (char **)&ea, 10); }
+  if (*ea == '.') { ++ea; pa = strtol(ea, (char **)&ea, 10); }
+  mb = strtol(eb, (char **)&eb, 10); if (*eb == '.') { ++eb; mib = strtol(eb, (char **)&eb, 10); }
+  if (*eb == '.') { ++eb; pb = strtol(eb, (char **)&eb, 10); }
+
+  if (ma != mb) return ma > mb ? 1 : -1;
+  if (mia != mib) return mia > mib ? 1 : -1;
+  if (pa != pb) return pa > pb ? 1 : -1;
+
+  const char *preA = (*ea == '-') ? (ea + 1) : "";
+  const char *preB = (*eb == '-') ? (eb + 1) : "";
+  // Strip +build metadata if present
+  const char *plusA = strchr(preA, '+');
+  const char *plusB = strchr(preB, '+');
+  size_t lenA = plusA ? (size_t)(plusA - preA) : strlen(preA);
+  size_t lenB = plusB ? (size_t)(plusB - preB) : strlen(preB);
+
+  if (lenA == 0 && lenB == 0) return 0;
+  if (lenA == 0) return 1;  // release > prerelease
+  if (lenB == 0) return -1; // prerelease < release
+
+  size_t posA = 0, posB = 0;
+  while (posA < lenA && posB < lenB)
+  {
+    size_t dotA = posA; while (dotA < lenA && preA[dotA] != '.') ++dotA;
+    size_t dotB = posB; while (dotB < lenB && preB[dotB] != '.') ++dotB;
+    int cmp = hcukComparePreId(preA + posA, dotA - posA, preB + posB, dotB - posB);
+    if (cmp != 0) return cmp;
+    posA = (dotA < lenA) ? dotA + 1 : lenA;
+    posB = (dotB < lenB) ? dotB + 1 : lenB;
+  }
+  if (posA < lenA) return 1;
+  if (posB < lenB) return -1;
+  return 0;
+}
+
 // -------------------------------------------- 365-Day UTC Daily Best Ring --
 // 365 * 8 bytes = 2,920 bytes (+ 16-byte header = 2,936 bytes on SPIFFS).
 static constexpr uint32_t HCUK_RING_MAGIC = 0x48434452UL; // "HCDR"
@@ -153,6 +239,7 @@ struct DailyRingStore
   DailyBestEntry slots[HCUK_RING_DAYS];
 };
 
+// Full NerdQX rolling-window set: 1D, 7D, 30D..330D (30d steps), 365D.
 struct RollingBestSummary
 {
   uint32_t historyDays; // 1 = Day 1, 2 = Day 2, etc.
@@ -161,16 +248,35 @@ struct RollingBestSummary
   double w30d;
   double w60d;
   double w90d;
+  double w120d;
+  double w150d;
   double w180d;
+  double w210d;
+  double w240d;
+  double w270d;
+  double w300d;
+  double w330d;
   double w365d;
   bool lit1d;
   bool lit7d;
   bool lit30d;
   bool lit60d;
   bool lit90d;
+  bool lit120d;
+  bool lit150d;
   bool lit180d;
+  bool lit210d;
+  bool lit240d;
+  bool lit270d;
+  bool lit300d;
+  bool lit330d;
   bool lit365d;
 };
+
+static inline bool hcukDailyRingValid(const DailyRingStore &ring)
+{
+  return ring.magic == HCUK_RING_MAGIC && ring.version == HCUK_RING_VER;
+}
 
 static inline void hcukDailyRingInit(DailyRingStore &ring)
 {
@@ -179,74 +285,56 @@ static inline void hcukDailyRingInit(DailyRingStore &ring)
   ring.version = HCUK_RING_VER;
 }
 
-static inline bool hcukDailyRingValid(const DailyRingStore &ring)
-{
-  return ring.magic == HCUK_RING_MAGIC && ring.version == HCUK_RING_VER;
-}
-
-// Returns true if the ring was modified (caller should schedule a Core 0 flush).
 static inline bool hcukDailyRingRecord(DailyRingStore &ring, uint32_t dayIndex, double diff)
 {
-  if (dayIndex < 19000UL || !(diff > 0.0)) // 19000 ~= Jan 2022
-    return false;
-  bool changed = false;
+  if (dayIndex == 0 || diff <= 0.0) return false;
+  if (ring.magic != HCUK_RING_MAGIC || ring.version != HCUK_RING_VER)
+    hcukDailyRingInit(ring);
   if (ring.firstDayIndex == 0 || dayIndex < ring.firstDayIndex)
-  {
     ring.firstDayIndex = dayIndex;
-    changed = true;
-  }
   if (dayIndex > ring.lastDayIndex)
-  {
     ring.lastDayIndex = dayIndex;
-    changed = true;
-  }
+
   DailyBestEntry &slot = ring.slots[dayIndex % HCUK_RING_DAYS];
-  const float fDiff = (float)diff;
-  if (slot.dayIndex != dayIndex)
+  const float fdiff = (float)diff;
+  if (slot.dayIndex != dayIndex || fdiff > slot.bestDiff)
   {
     slot.dayIndex = dayIndex;
-    slot.bestDiff = fDiff;
-    changed = true;
+    slot.bestDiff = fdiff;
+    return true;
   }
-  else if (fDiff > slot.bestDiff)
-  {
-    slot.bestDiff = fDiff;
-    changed = true;
-  }
-  return changed;
+  return false;
 }
 
 static inline double hcukDailyRingGetDay(const DailyRingStore &ring, uint32_t dayIndex)
 {
-  if (dayIndex == 0) return 0.0;
+  if (dayIndex == 0 || ring.magic != HCUK_RING_MAGIC) return 0.0;
   const DailyBestEntry &slot = ring.slots[dayIndex % HCUK_RING_DAYS];
-  return (slot.dayIndex == dayIndex && slot.bestDiff > 0.0f) ? (double)slot.bestDiff : 0.0;
+  return (slot.dayIndex == dayIndex) ? (double)slot.bestDiff : 0.0;
 }
 
-static inline double hcukDailyRingMaxWindow(const DailyRingStore &ring, uint32_t todayDayIndex, uint32_t windowDays)
+static inline double hcukDailyRingMaxWindow(const DailyRingStore &ring, uint32_t todayDayIndex, uint32_t days)
 {
-  if (todayDayIndex == 0 || windowDays == 0) return 0.0;
-  if (windowDays > HCUK_RING_DAYS) windowDays = HCUK_RING_DAYS;
-  const uint32_t minDay = (todayDayIndex + 1 > windowDays) ? (todayDayIndex + 1 - windowDays) : 0;
+  if (todayDayIndex == 0 || days == 0 || ring.magic != HCUK_RING_MAGIC) return 0.0;
+  if (days > HCUK_RING_DAYS) days = HCUK_RING_DAYS;
+  const uint32_t minDay = (todayDayIndex + 1 > days) ? (todayDayIndex + 1 - days) : 1;
   double best = 0.0;
   for (uint16_t i = 0; i < HCUK_RING_DAYS; ++i)
   {
-    const DailyBestEntry &e = ring.slots[i];
-    if (e.dayIndex >= minDay && e.dayIndex <= todayDayIndex && (double)e.bestDiff > best)
-      best = (double)e.bestDiff;
+    const DailyBestEntry &slot = ring.slots[i];
+    if (slot.dayIndex >= minDay && slot.dayIndex <= todayDayIndex)
+    {
+      if ((double)slot.bestDiff > best)
+        best = (double)slot.bestDiff;
+    }
   }
   return best;
 }
 
-// Locked stepped highlight rule:
-//   All-Time: always lit
-//   1D (24H): Day 1+ (historyDays >= 1)
-//   7D:       Day 2+ (historyDays > 1)
-//   30D:      Day 8+ (historyDays > 7)
-//   60D:      Day 31+ (historyDays > 30)
-//   90D:      Day 61+ (historyDays > 60)
-//   180D:     Day 91+ (historyDays > 90)
-//   365D:     Day 181+ (historyDays > 180)
+// Locked HashChaser stepped highlight rule (matching NerdQX & Nano 3S):
+// All-Time is always highlighted; 24H from Day 1; each longer rolling window
+// lights once history passes the previous window's boundary (>1d, >7d, >30d,
+// >60d, >90d, >120d, >150d, >180d, >210d, >240d, >270d, >300d, >330d).
 static inline RollingBestSummary hcukDailyRingComputeRolling(const DailyRingStore &ring, uint32_t todayDayIndex, double fallbackToday)
 {
   RollingBestSummary s;
@@ -258,26 +346,34 @@ static inline RollingBestSummary hcukDailyRingComputeRolling(const DailyRingStor
 
   s.w1d = hcukDailyRingMaxWindow(ring, todayDayIndex, 1);
   if (fallbackToday > s.w1d) s.w1d = fallbackToday;
-  s.w7d = hcukDailyRingMaxWindow(ring, todayDayIndex, 7);
-  if (s.w1d > s.w7d) s.w7d = s.w1d;
-  s.w30d = hcukDailyRingMaxWindow(ring, todayDayIndex, 30);
-  if (s.w7d > s.w30d) s.w30d = s.w7d;
-  s.w60d = hcukDailyRingMaxWindow(ring, todayDayIndex, 60);
-  if (s.w30d > s.w60d) s.w60d = s.w30d;
-  s.w90d = hcukDailyRingMaxWindow(ring, todayDayIndex, 90);
-  if (s.w60d > s.w90d) s.w90d = s.w60d;
-  s.w180d = hcukDailyRingMaxWindow(ring, todayDayIndex, 180);
-  if (s.w90d > s.w180d) s.w180d = s.w90d;
-  s.w365d = hcukDailyRingMaxWindow(ring, todayDayIndex, 365);
-  if (s.w180d > s.w365d) s.w365d = s.w180d;
+  s.w7d = hcukDailyRingMaxWindow(ring, todayDayIndex, 7);   if (s.w1d > s.w7d) s.w7d = s.w1d;
+  s.w30d = hcukDailyRingMaxWindow(ring, todayDayIndex, 30); if (s.w7d > s.w30d) s.w30d = s.w7d;
+  s.w60d = hcukDailyRingMaxWindow(ring, todayDayIndex, 60); if (s.w30d > s.w60d) s.w60d = s.w30d;
+  s.w90d = hcukDailyRingMaxWindow(ring, todayDayIndex, 90); if (s.w60d > s.w90d) s.w90d = s.w60d;
+  s.w120d = hcukDailyRingMaxWindow(ring, todayDayIndex, 120); if (s.w90d > s.w120d) s.w120d = s.w90d;
+  s.w150d = hcukDailyRingMaxWindow(ring, todayDayIndex, 150); if (s.w120d > s.w150d) s.w150d = s.w120d;
+  s.w180d = hcukDailyRingMaxWindow(ring, todayDayIndex, 180); if (s.w150d > s.w180d) s.w180d = s.w150d;
+  s.w210d = hcukDailyRingMaxWindow(ring, todayDayIndex, 210); if (s.w180d > s.w210d) s.w210d = s.w180d;
+  s.w240d = hcukDailyRingMaxWindow(ring, todayDayIndex, 240); if (s.w210d > s.w240d) s.w240d = s.w210d;
+  s.w270d = hcukDailyRingMaxWindow(ring, todayDayIndex, 270); if (s.w240d > s.w270d) s.w270d = s.w240d;
+  s.w300d = hcukDailyRingMaxWindow(ring, todayDayIndex, 300); if (s.w270d > s.w300d) s.w300d = s.w270d;
+  s.w330d = hcukDailyRingMaxWindow(ring, todayDayIndex, 330); if (s.w300d > s.w330d) s.w330d = s.w300d;
+  s.w365d = hcukDailyRingMaxWindow(ring, todayDayIndex, 365); if (s.w330d > s.w365d) s.w365d = s.w330d;
 
   s.lit1d = (s.historyDays >= 1);
   s.lit7d = (s.historyDays > 1);
   s.lit30d = (s.historyDays > 7);
   s.lit60d = (s.historyDays > 30);
   s.lit90d = (s.historyDays > 60);
-  s.lit180d = (s.historyDays > 90);
-  s.lit365d = (s.historyDays > 180);
+  s.lit120d = (s.historyDays > 90);
+  s.lit150d = (s.historyDays > 120);
+  s.lit180d = (s.historyDays > 150);
+  s.lit210d = (s.historyDays > 180);
+  s.lit240d = (s.historyDays > 210);
+  s.lit270d = (s.historyDays > 240);
+  s.lit300d = (s.historyDays > 270);
+  s.lit330d = (s.historyDays > 300);
+  s.lit365d = (s.historyDays > 330);
   return s;
 }
 

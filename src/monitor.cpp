@@ -102,13 +102,19 @@ unsigned long mGlobalUpdate =0;
 // shorter.
 #define FETCH_RETRY_ms   60000
 #define FETCH_TIMEOUT_ms 5000
+// CYD-08 & hashrate: stagger HTTPS/mbedTLS fetches by at least 15s so two ~45 KB TLS
+// sessions never stack back-to-back or stall Core 1 HW SHA for consecutive seconds.
+static unsigned long s_lastHttpsFetchMs = 0;
 static bool fetchDue(unsigned long lastOk, unsigned long &lastTry, unsigned long periodMs)
 {
+    if (Settings.lowOverheadMining) return false;
     if (WiFi.status() != WL_CONNECTED) return false;
     const unsigned long now = millis();
     if (lastOk != 0 && now - lastOk <= periodMs) return false;
     if (lastTry != 0 && now - lastTry < FETCH_RETRY_ms) return false;
+    if (s_lastHttpsFetchMs != 0 && now - s_lastHttpsFetchMs < 15000UL) return false;
     lastTry = now;
+    s_lastHttpsFetchMs = now;
     return true;
 }
 static unsigned long mGlobalTry = 0;
@@ -774,6 +780,10 @@ String getPoolAPIUrl(void) {
 }
 
 pool_data getPoolData(void){
+    if (Settings.lowOverheadMining) return pData;
+#ifdef NO_DISPLAY
+    return pData;
+#endif
     //pool_data pData;    
     if((mPoolUpdate == 0) || (millis() - mPoolUpdate > UPDATE_POOL_min * 60 * 1000)){      
         if (WiFi.status() != WL_CONNECTED) return pData;

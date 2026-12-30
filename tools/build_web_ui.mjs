@@ -21,7 +21,11 @@ body.t2{--bg:#eef2f8;--bg2:#e3e9f4;--card:#ffffff;--card2:#f6f8fc;--bd:rgba(15,2
 html,body{margin:0;padding:0;background:radial-gradient(1200px 600px at 10% -10%,rgba(45,212,191,.10),transparent 60%),radial-gradient(900px 500px at 100% 0%,rgba(157,107,255,.10),transparent 55%),var(--bg);color:var(--tx);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100vh}
 a{color:var(--tl);text-decoration:none}
 .wrap{max-width:1120px;margin:0 auto;padding:14px 14px 44px}
-header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:var(--card);border:1px solid var(--bd);border-radius:var(--r);box-shadow:var(--sh);margin-bottom:12px}
+header.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:12px 16px;background:var(--card);border:1px solid var(--bd);border-top:2px solid var(--or);border-radius:var(--r);box-shadow:var(--sh);margin-bottom:12px}
+@media(max-width:680px){header.top{grid-template-columns:1fr;text-align:center}header.top .hdr-l,header.top .hdr-r{justify-content:center;text-align:center}}
+.hdr-l{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hdr-c{display:flex;align-items:center;justify-content:center;gap:10px}.hdr-r{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px}
+.hdr-name{font-size:15px;font-weight:800;color:var(--tx);letter-spacing:-.2px}.hdr-ip{font-size:12px;font-weight:700;color:var(--tl);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:9px;overflow:hidden;background:var(--bg2)}.seg button{border:0;background:transparent;color:var(--mut);padding:6px 11px;font:700 12px inherit;cursor:pointer}.seg button.on{background:rgba(247,147,26,.22);color:var(--tx)}
 .brand{display:flex;align-items:center;gap:11px}
 .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--or),#ef3b4d);display:grid;place-items:center;font-weight:900;color:#fff;font-size:18px;box-shadow:0 4px 14px rgba(247,147,26,.35)}
 .btitle{font-size:19px;font-weight:900;letter-spacing:-.2px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -153,30 +157,30 @@ input[type=checkbox].chk:checked:after{content:"";width:5px;height:9px;border:so
 const HTML_BODY = `
 <div class="wrap">
   <header class="top">
-    <div class="brand">
+    <div class="hdr-l">
+      <span class="pill" id="pLive"><span class="dot" id="liveDot"></span><span id="liveTxt">Connecting</span></span>
+      <span class="pill pu" id="pVer">v0.1.0-beta.4</span>
+    </div>
+    <div class="hdr-c">
       <span class="logo">&#8383;</span>
-      <div>
-        <div class="btitle">
-          <span class="wm"><span class="wm-hc">hc</span><span class="wm-uk">uk</span><span class="wm-os">OS</span></span>
-          <span class="wm-tag" id="hdrDev">CYD</span>
-        </div>
-        <div class="bsub" id="hdrSub">ESP32 Solo Miner</div>
+      <div class="btitle">
+        <span class="wm"><span class="wm-hc">hc</span><span class="wm-uk">uk</span><span class="wm-os">OS</span></span>
+        <span class="pill tl" id="pBoard">--</span>
       </div>
     </div>
-    <div class="pills">
-      <span class="pill tl" id="pBoard">--</span>
-      <span class="pill pu" id="pVer">--</span>
-      <span class="pill" id="pLive"><span class="dot" id="liveDot"></span><span id="liveTxt">Connecting</span></span>
+    <div class="hdr-r">
+      <div class="hdr-name" id="hdrDev">CYD</div>
+      <div class="hdr-ip" id="hdrSub">--</div>
     </div>
   </header>
 
   <nav class="tabs" id="navTabs">
     <button class="tab on" data-t="dash">Dashboard</button>
+    <button class="tab" data-t="swarm">Swarm</button>
     <button class="tab" data-t="pools">Pools</button>
     <button class="tab" data-t="best">Best Shares</button>
-    <button class="tab" data-t="swarm">Swarm</button>
-    <button class="tab" data-t="disp" id="tabDisp">Display</button>
     <button class="tab" data-t="sys">System</button>
+    <button class="tab" data-t="disp" id="tabDisp">Display</button>
   </nav>
 
   <div id="jffBanner" class="banner hide">
@@ -291,6 +295,16 @@ const HTML_BODY = `
         </div>
       </div>
 
+      <div class="card ac-or">
+        <div class="ch"><span class="ct">Quick <b>Presets</b> &amp; Stratum V2</span><span class="pill or">SV1 Only</span></div>
+        <div class="brow" style="margin-top:0">
+          <button class="btn sec" type="button" onclick="fillRabid(false)">P1 &rarr; Rabid Mining z0 (:23333)</button>
+          <button class="btn sec" type="button" onclick="fillRabid(true)">Backup &rarr; Rabid Mining z0 (:23333)</button>
+          <a class="plink" href="https://pool.rabidmining.com/z0#mystats" target="_blank" rel="noopener noreferrer">Rabid z0 My Stats &#8599;</a>
+        </div>
+        <p class="hint" id="sv2Note" style="margin-bottom:0">Stratum V2: checking hardware RAM gate...</p>
+      </div>
+
       <div class="brow">
         <button class="btn pri" id="btnSavePools" onclick="savePools()">Save Pool Settings</button>
         <span class="hint" style="margin:0">Applies live without rebooting the miner.</span>
@@ -313,13 +327,20 @@ const HTML_BODY = `
         <span class="pill tl" id="bsRollSub">Stepped highlight</span>
       </div>
       <div class="g4" id="bsRollGrid">
-        <div class="stat lit" id="rc1d"><div class="sl">1D / 24H</div><div class="sv tl" id="rv1d">0</div><div class="ss">Active Day 1+</div></div>
+        <div class="stat lit" id="rc1d"><div class="sl">24H / 1D</div><div class="sv tl" id="rv1d">0</div><div class="ss">Active Day 1+</div></div>
         <div class="stat dim" id="rc7d"><div class="sl">7D Best</div><div class="sv cy" id="rv7d">0</div><div class="ss">Active Day 2+</div></div>
         <div class="stat dim" id="rc30d"><div class="sl">30D Best</div><div class="sv pu" id="rv30d">0</div><div class="ss">Active Day 8+</div></div>
         <div class="stat dim" id="rc60d"><div class="sl">60D Best</div><div class="sv" id="rv60d">0</div><div class="ss">Active Day 31+</div></div>
         <div class="stat dim" id="rc90d"><div class="sl">90D Best</div><div class="sv" id="rv90d">0</div><div class="ss">Active Day 61+</div></div>
-        <div class="stat dim" id="rc180d"><div class="sl">180D Best</div><div class="sv" id="rv180d">0</div><div class="ss">Active Day 91+</div></div>
-        <div class="stat dim" id="rc365d"><div class="sl">365D Best</div><div class="sv" id="rv365d">0</div><div class="ss">Active Day 181+</div></div>
+        <div class="stat dim" id="rc120d"><div class="sl">120D Best</div><div class="sv" id="rv120d">0</div><div class="ss">Active Day 91+</div></div>
+        <div class="stat dim" id="rc150d"><div class="sl">150D Best</div><div class="sv" id="rv150d">0</div><div class="ss">Active Day 121+</div></div>
+        <div class="stat dim" id="rc180d"><div class="sl">180D Best</div><div class="sv" id="rv180d">0</div><div class="ss">Active Day 151+</div></div>
+        <div class="stat dim" id="rc210d"><div class="sl">210D Best</div><div class="sv" id="rv210d">0</div><div class="ss">Active Day 181+</div></div>
+        <div class="stat dim" id="rc240d"><div class="sl">240D Best</div><div class="sv" id="rv240d">0</div><div class="ss">Active Day 211+</div></div>
+        <div class="stat dim" id="rc270d"><div class="sl">270D Best</div><div class="sv" id="rv270d">0</div><div class="ss">Active Day 241+</div></div>
+        <div class="stat dim" id="rc300d"><div class="sl">300D Best</div><div class="sv" id="rv300d">0</div><div class="ss">Active Day 271+</div></div>
+        <div class="stat dim" id="rc330d"><div class="sl">330D Best</div><div class="sv" id="rv330d">0</div><div class="ss">Active Day 301+</div></div>
+        <div class="stat dim" id="rc365d"><div class="sl">365D Best</div><div class="sv" id="rv365d">0</div><div class="ss">Active Day 331+</div></div>
         <div class="stat lit-all" id="rcAll"><div class="sl">All-Time Best</div><div class="sv or" id="rvAll">0</div><div class="ss">Always highlighted</div></div>
       </div>
     </div>
@@ -341,7 +362,7 @@ const HTML_BODY = `
 
     <div class="card ac-pu">
       <div class="ch">
-        <span class="ct">Top 10 <b>Shares Log</b> (Flash Persisted)</span>
+        <span class="ct">Top 25 <b>Shares Log</b> (Flash Persisted)</span>
         <div id="bsResetBox">
           <button class="btn bad" onclick="askResetBs(true)">Reset Best Shares</button>
         </div>
@@ -371,11 +392,18 @@ const HTML_BODY = `
       <div class="fgrid">
         <div class="fld"><label for="swIp">Miner LAN IP (e.g. 192.168.50.12)</label><input type="text" id="swIp" placeholder="192.168.50.12"></div>
         <div class="fld"><label for="swLbl">Label (optional)</label><input type="text" id="swLbl" placeholder="Bennu / CYD01"></div>
+        <div class="fld"><label for="swSub">Auto-Discover Subnet Prefix</label><input type="text" id="swSub" placeholder="192.168.50"></div>
+        <div class="fld" style="justify-content:flex-end">
+          <label>View Mode</label>
+          <div class="seg"><button type="button" id="swViewCards" class="on" onclick="setSwarmView('cards')">Cards</button><button type="button" id="swViewList" onclick="setSwarmView('list')">List</button></div>
+        </div>
       </div>
       <div class="brow">
-        <button class="btn pri" onclick="addSwarm()">Add Miner</button>
+        <button class="btn pri" id="btnScanSwarm" onclick="scanSwarm()">Auto-Discover LAN</button>
+        <button class="btn sec" onclick="addSwarm()">Add Miner</button>
         <button class="btn sec" onclick="addSelfSwarm()">Add This Miner</button>
         <button class="btn sec" onclick="pollSwarm()">Refresh Now</button>
+        <span class="hint" id="swScanStatus" style="margin:0"></span>
       </div>
       <div class="sw-grid" id="swGrid"></div>
     </div>
@@ -423,8 +451,20 @@ const HTML_BODY = `
             <label class="sw"><input type="checkbox" id="cLedEn"><span></span></label>
           </div>
           <div class="trow">
-            <div><div class="tl">LED Off When Screen Sleeps</div><div class="ts">Turns RGB LED off during Quiet Hours / timeout</div></div>
+            <div><div class="tl">LED Off When Screen Sleeps</div><div class="ts">Turns RGB LED off when backlight is off</div></div>
             <label class="sw"><input type="checkbox" id="cLedScrOff"><span></span></label>
+          </div>
+          <div class="trow">
+            <div><div class="tl">LED Off When Screen Dimmed</div><div class="ts">Also turns RGB LED off during Quiet Hours Dim / Night Dim</div></div>
+            <label class="sw"><input type="checkbox" id="cLedScrDim"><span></span></label>
+          </div>
+          <div class="fld">
+            <label for="cTftRefresh">LCD Refresh Rate (Hashrate Boost)</label>
+            <select id="cTftRefresh">
+              <option value="1">1 s (Smooth)</option>
+              <option value="2">2 s (Balanced &mdash; Default)</option>
+              <option value="5">5 s (Max Hashrate)</option>
+            </select>
           </div>
           <div class="trow">
             <div><div class="tl">Sun Night Dimming</div><div class="ts">Optional sunset/sunrise fade</div></div>
@@ -531,6 +571,10 @@ const HTML_BODY = `
             <div><div class="tl">Default Password Banner</div><div class="ts">Show warning while MineYourCoins is active</div></div>
             <label class="sw"><input type="checkbox" id="cShowPwBanner" checked><span></span></label>
           </div>
+          <div class="trow full" style="grid-column:1/-1">
+            <div><div class="tl">Low-Overhead Mining Mode</div><div class="ts">Pauses external BTC price / global HTTPS fetches so Core 1 HW SHA never stalls on TLS &amp; heap stays maximally free</div></div>
+            <label class="sw"><input type="checkbox" id="cLowOverhead"><span></span></label>
+          </div>
           <div class="fld">
             <label for="cPw1">New Web Password</label>
             <input type="password" id="cPw1" maxlength="63" placeholder="Leave empty to keep">
@@ -546,6 +590,16 @@ const HTML_BODY = `
       <div class="card ac-pu">
         <div class="ch"><span class="ct">Alerts &amp; <b>Celebrations</b></span><span class="pill pu">Browser-Side &middot; 0 RAM</span></div>
         <p class="hint" style="margin-top:0">Choose celebratory animations triggered live in your browser when this miner beats its All-Time Best or finds a Possible Block.</p>
+        <div id="lcdAlertBox" style="margin-bottom:10px">
+          <div class="trow">
+            <div><div class="tl">LCD Best Share / Block Alert</div><div class="ts">Wakes the CYD screen from Quiet Hours/sleep on a new All-Time Best or Block; tap screen to dismiss</div></div>
+            <label class="sw"><input type="checkbox" id="cLcdAlert" checked onchange="saveLcdAlert()"><span></span></label>
+          </div>
+          <div class="brow" style="margin-top:8px">
+            <button class="btn sec sm" type="button" onclick="previewLcdAlert(false)">Preview LCD Best</button>
+            <button class="btn sec sm" type="button" onclick="previewLcdAlert(true)">Preview LCD Block</button>
+          </div>
+        </div>
         <div class="fgrid">
           <div class="fld">
             <label for="cCelBest">New All-Time Best Celebration</label>
@@ -613,6 +667,16 @@ const HTML_BODY = `
 
       <div class="card ac-gn">
         <div class="ch"><span class="ct">OTA Firmware <b>Update</b> &amp; Power</span><span class="pill gn" id="otaPill">Dual-OTA</span></div>
+        <div style="padding:10px 12px;border-radius:10px;background:var(--card2);border:1px solid var(--bd);margin-bottom:11px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div><div class="tl">GitHub Update Checker</div><div class="ts" id="updCur">Installed: hcukOS v0.1.0-beta.4</div></div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <label style="font-size:11.5px;color:var(--mut);display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" class="chk" id="cIncPre" checked> Pre-releases</label>
+              <button class="btn sec sm" type="button" id="btnChkUpd" onclick="checkUpdates()">Check for Updates</button>
+            </div>
+          </div>
+          <div class="hint" id="updRes" style="margin-top:6px">Checks <code>tadets-hash/hcukOS-CYD</code> using full semver (browser-side, 0 ESP32 RAM).</div>
+        </div>
         <p class="hint" style="margin-top:0">Upload a matching <code>*-app-update.bin</code> image (never upload a merged <code>*-factory.bin</code> here). Settings are kept.</p>
         <input type="file" id="otaFile" accept=".bin">
         <div class="pbar hide" id="otaBarWrap"><i id="otaBar" style="width:0%"></i></div>
@@ -719,6 +783,7 @@ function buildPoolWalletUrl(host, port, wallet, customTpl) {
     return customTpl.trim().replace(/\{address\}/gi, encodeURIComponent(addr));
   }
   if (!h) return "";
+  if (h === "z0.rabidmining.com" || h.includes("rabidmining.com")) return "https://pool.rabidmining.com/z0#mystats";
   if (h.includes("directpool.io")) return addr ? ("https://directpool.io/address/" + encodeURIComponent(addr) + "/") : "https://directpool.io/";
   if (h.includes("mineshop.eu")) {
     const cleanBch = addr.replace(/^bitcoincash:/i, "");
@@ -857,9 +922,11 @@ function renderStatus(d) {
   document.title = devName + " | " + kh.toFixed(1) + " kH/s";
 
   el("pBoard").textContent = d.board || "ESP32";
-  el("pVer").textContent = d.hcukos || "v0.1.0-beta.3";
-  const hostTxt = d.hostname ? (d.hostname + ".local") : "";
-  el("hdrSub").textContent = [d.board_id || "", hostTxt, (d.wifi && d.wifi.ip) || ""].filter(Boolean).join(" · ");
+  el("pVer").textContent = d.hcukos || "v0.1.0-beta.4";
+  const ipStr = (d.wifi && d.wifi.ip) || "";
+  el("hdrSub").textContent = ipStr || (d.hostname ? (d.hostname + ".local") : "--");
+  if (el("updCur")) el("updCur").textContent = "Installed: hcukOS " + (d.hcukos || "v0.1.0-beta.4") + " (" + (d.board || "ESP32") + ")";
+  if (ipStr && el("swSub") && !el("swSub").value) { const pts = ipStr.split("."); if (pts.length === 4) el("swSub").value = pts.slice(0, 3).join("."); }
   el("abInfo").textContent = (d.board || "ESP32") + " · " + (d.hcukos || "");
 
   const dot = el("liveDot"), lt = el("liveTxt");
@@ -926,6 +993,7 @@ function renderStatus(d) {
     el("tabDisp").classList.add("hide");
     el("dispHeadless").classList.remove("hide");
     el("dispBody").classList.add("hide");
+    if (el("lcdAlertBox")) el("lcdAlertBox").classList.add("hide");
   }
 
   HIST.push(kh);
@@ -1012,7 +1080,7 @@ async function pollBest() {
     const lt = b.lit || {};
     el("bsHistDays").textContent = "Day " + (rl.history_days || 1);
     el("bsRollSub").textContent = "History: Day " + (rl.history_days || 1);
-    const map = [["1d", rl.w1d, lt.w1d], ["7d", rl.w7d, lt.w7d], ["30d", rl.w30d, lt.w30d], ["60d", rl.w60d, lt.w60d], ["90d", rl.w90d, lt.w90d], ["180d", rl.w180d, lt.w180d], ["365d", rl.w365d, lt.w365d]];
+    const map = [["1d", rl.w1d, lt.w1d], ["7d", rl.w7d, lt.w7d], ["30d", rl.w30d, lt.w30d], ["60d", rl.w60d, lt.w60d], ["90d", rl.w90d, lt.w90d], ["120d", rl.w120d, lt.w120d], ["150d", rl.w150d, lt.w150d], ["180d", rl.w180d, lt.w180d], ["210d", rl.w210d, lt.w210d], ["240d", rl.w240d, lt.w240d], ["270d", rl.w270d, lt.w270d], ["300d", rl.w300d, lt.w300d], ["330d", rl.w330d, lt.w330d], ["365d", rl.w365d, lt.w365d]];
     for (const [k, val, isLit] of map) {
       el("rv" + k).textContent = fmtDiff(val);
       const card = el("rc" + k);
@@ -1100,6 +1168,11 @@ async function loadConfig(interactive) {
     el("cFlip").checked = !!CFG.flip_display;
     el("cLedEn").checked = CFG.led_enabled !== false;
     el("cLedScrOff").checked = !!CFG.led_screen_off;
+    if (el("cLedScrDim")) el("cLedScrDim").checked = !!CFG.led_screen_dim;
+    if (el("cTftRefresh")) el("cTftRefresh").value = String(CFG.tft_refresh_sec || 2);
+    if (el("cLcdAlert")) el("cLcdAlert").checked = CFG.lcd_alert !== false;
+    if (el("cLowOverhead")) el("cLowOverhead").checked = !!CFG.low_overhead;
+    if (el("sv2Note") && CFG.sv2_note) el("sv2Note").textContent = "Stratum V2: " + CFG.sv2_note;
     el("cNightDim").checked = !!CFG.night_dim;
     el("cNightB").value = CFG.night_brightness || 40;
     el("cNightF").value = CFG.night_fade || 60;
@@ -1166,6 +1239,8 @@ function saveDisplay() {
     flip_display: el("cFlip").checked,
     led_enabled: el("cLedEn").checked,
     led_screen_off: el("cLedScrOff").checked,
+    led_screen_dim: el("cLedScrDim") ? el("cLedScrDim").checked : false,
+    tft_refresh_sec: el("cTftRefresh") ? (Number(el("cTftRefresh").value) || 2) : 2,
     night_dim: el("cNightDim").checked,
     night_brightness: Number(el("cNightB").value) || 40,
     night_fade: Number(el("cNightF").value) || 60,
@@ -1187,7 +1262,8 @@ function saveGeneral() {
     currency: el("cCur").value,
     save_stats: el("cSaveStats").checked,
     led_enabled: el("cSysLedEn").checked,
-    hide_def_pw_banner: !el("cShowPwBanner").checked
+    hide_def_pw_banner: !el("cShowPwBanner").checked,
+    low_overhead: el("cLowOverhead") ? el("cLowOverhead").checked : false
   };
   if (pw1) p.web_password = pw1;
   applyTheme(p.web_theme);
@@ -1228,51 +1304,240 @@ function rmSwarm(ip) {
   pollSwarm();
 }
 
+let swView = localStorage.getItem("hcukos_cyd_sw_view") || "cards";
+function setSwarmView(v) {
+  swView = (v === "list") ? "list" : "cards";
+  localStorage.setItem("hcukos_cyd_sw_view", swView);
+  if (el("swViewCards")) el("swViewCards").classList.toggle("on", swView === "cards");
+  if (el("swViewList")) el("swViewList").classList.toggle("on", swView === "list");
+  pollSwarm();
+}
+
+function fillRabid(isBackup) {
+  if (isBackup) {
+    el("cBUrl").value = "z0.rabidmining.com";
+    el("cBPort").value = 23333;
+    el("cBPass").value = "x";
+    el("cBackupEn").checked = true;
+    toast("Backup filled with Rabid Mining z0 (:23333). Enter your wallet.worker and Save.");
+  } else {
+    el("cPUrl").value = "z0.rabidmining.com";
+    el("cPPort").value = 23333;
+    el("cPPass").value = "x";
+    toast("Primary filled with Rabid Mining z0 (:23333). Enter your wallet.worker and Save.");
+  }
+}
+
+function saveLcdAlert() {
+  if (el("cLcdAlert")) postConfig({ lcd_alert: el("cLcdAlert").checked });
+}
+
+async function previewLcdAlert(isBlock) {
+  try {
+    const r = await fetch("/api/lcd-alert-preview" + (isBlock ? "?block=1" : ""), { method: "POST", credentials: "same-origin" });
+    if (!r.ok) throw new Error("Sign in first (HTTP " + r.status + ")");
+    toast(isBlock ? "Block alert sent to CYD LCD (tap screen to dismiss)" : "Best Share alert sent to CYD LCD (tap screen to dismiss)");
+  } catch (e) { toast(e.message, true); }
+}
+
+function parseSemver(v) {
+  const clean = String(v || "").trim().replace(/^v/i, "").split("+")[0];
+  const [core, ...preParts] = clean.split("-");
+  const nums = core.split(".").map(x => parseInt(x, 10) || 0);
+  while (nums.length < 3) nums.push(0);
+  const pre = preParts.length ? preParts.join("-").split(".") : [];
+  return { nums, pre };
+}
+
+function compareSemver(a, b) {
+  const pa = parseSemver(a), pb = parseSemver(b);
+  for (let i = 0; i < 3; i++) if (pa.nums[i] !== pb.nums[i]) return pa.nums[i] > pb.nums[i] ? 1 : -1;
+  if (!pa.pre.length && !pb.pre.length) return 0;
+  if (!pa.pre.length) return 1;
+  if (!pb.pre.length) return -1;
+  const n = Math.max(pa.pre.length, pb.pre.length);
+  for (let i = 0; i < n; i++) {
+    if (i >= pa.pre.length) return -1;
+    if (i >= pb.pre.length) return 1;
+    const x = pa.pre[i], y = pb.pre[i];
+    const xn = /^\d+$/.test(x), yn = /^\d+$/.test(y);
+    if (xn && yn) { const d = Number(x) - Number(y); if (d !== 0) return d > 0 ? 1 : -1; }
+    else if (xn !== yn) return xn ? -1 : 1;
+    else if (x.toLowerCase() !== y.toLowerCase()) return x.toLowerCase() > y.toLowerCase() ? 1 : -1;
+  }
+  return 0;
+}
+
+async function checkUpdates() {
+  const out = el("updRes"), btn = el("btnChkUpd");
+  if (!out) return;
+  const repo = (S && S.github_repo) || (CFG && CFG.github_repo) || "tadets-hash/hcukOS-CYD";
+  const curVer = (S && S.hcukos) || "v0.1.0-beta.4";
+  const incPre = el("cIncPre") ? el("cIncPre").checked : true;
+  if (btn) btn.disabled = true;
+  out.textContent = "Checking GitHub (" + repo + ")...";
+  try {
+    const r = await fetch("https://api.github.com/repos/" + repo + "/releases", { cache: "no-store" });
+    if (r.status === 404) {
+      out.innerHTML = "Repository <code>" + esc(repo) + "</code> has no published releases yet. Current: <b>" + esc(curVer) + "</b>.";
+      return;
+    }
+    if (!r.ok) throw new Error("GitHub HTTP " + r.status);
+    const rels = (await r.json()).filter(x => !x.draft && (incPre || !x.prerelease));
+    if (!rels.length) {
+      out.textContent = "No matching releases found on " + repo + ".";
+      return;
+    }
+    rels.sort((a, b) => compareSemver(b.tag_name, a.tag_name));
+    const top = rels[0];
+    const cmp = compareSemver(top.tag_name, curVer);
+    const bid = (S && S.board_id) || "";
+    const needle = bid.includes("S3") ? "esp32-s3" : (bid.includes("Headless") ? "esp32-headless" : "cyd-2usb");
+    const asset = (top.assets || []).find(a => a.name.toLowerCase().includes(needle) && a.name.toLowerCase().includes("app-update.bin"));
+    if (cmp > 0) {
+      out.innerHTML = "<b style='color:var(--gn)'>Update available: " + esc(top.tag_name) + "</b> (installed: " + esc(curVer) + ") &middot; " +
+        "<a class='plink' href='" + esc(asset ? asset.browser_download_url : top.html_url) + "' target='_blank' rel='noopener noreferrer'>" +
+        (asset ? ("Download " + esc(asset.name)) : "View Release") + " &#8599;</a>";
+    } else {
+      out.innerHTML = "<b style='color:var(--tl)'>Up to date</b> (installed <b>" + esc(curVer) + "</b>; latest on GitHub is <b>" + esc(top.tag_name) + "</b>).";
+    }
+  } catch (e) {
+    out.textContent = "Update check failed: " + e.message;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function probeMinerIp(ip, timeoutMs) {
+  const tryUrl = async (url, kind) => {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+      clearTimeout(tid);
+      if (!r.ok) return null;
+      const d = await r.json();
+      if (kind === "cyd" && (d.hashrate_khs != null || d.hcukos)) {
+        return { kind: "cyd", label: d.device_name || d.board || ip, khs: Number(d.hashrate_khs) || 0, d };
+      }
+      if (kind === "axe" && (d.hashRate != null || d.ASICModel || d.hostname)) {
+        return { kind: "axe", label: d.hostname || d.ASICModel || ip, khs: (Number(d.hashRate) || 0) * 1e6, d };
+      }
+    } catch { clearTimeout(tid); }
+    return null;
+  };
+  return (await tryUrl("http://" + ip + "/api/status", "cyd")) || (await tryUrl("http://" + ip + "/api/system/info", "axe"));
+}
+
+async function scanSwarm() {
+  const btn = el("btnScanSwarm"), st = el("swScanStatus");
+  const sub = (el("swSub") && el("swSub").value.trim()) || "";
+  if (btn) btn.disabled = true;
+  let found = 0;
+  const list = getSwarm();
+  const addFound = (ip, label) => {
+    if (!ip || list.some(x => x.ip === ip)) return;
+    list.push({ ip, label: label || ip });
+    found++;
+  };
+
+  try {
+    if (st) st.textContent = "Checking mDNS...";
+    try {
+      const mr = await fetch("/api/swarm-mdns", { cache: "no-store" });
+      if (mr.ok) {
+        const mj = await mr.json();
+        for (const m of (mj.miners || [])) addFound(m.ip, m.label);
+      }
+    } catch {}
+
+    if (/^\d+\.\d+\.\d+$/.test(sub)) {
+      const ips = [];
+      for (let i = 1; i <= 254; i++) ips.push(sub + "." + i);
+      const BATCH = 16;
+      for (let i = 0; i < ips.length; i += BATCH) {
+        if (st) st.textContent = "Scanning " + sub + "." + (i + 1) + "-" + Math.min(254, i + BATCH) + " (" + found + " new)...";
+        const res = await Promise.all(ips.slice(i, i + BATCH).map(async ip => {
+          const hit = await probeMinerIp(ip, 850);
+          return hit ? { ip, label: hit.label } : null;
+        }));
+        for (const h of res) if (h) addFound(h.ip, h.label);
+      }
+    }
+    setSwarm(list);
+    if (st) st.textContent = "Scan complete: " + found + " new miner(s) found.";
+    toast("Swarm scan finished (" + found + " new)");
+    pollSwarm();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function pollSwarm() {
+  if (el("swViewCards")) el("swViewCards").classList.toggle("on", swView === "cards");
+  if (el("swViewList")) el("swViewList").classList.toggle("on", swView === "list");
   const list = getSwarm();
   const grid = el("swGrid");
   if (!list.length) {
     el("swKh").textContent = "0.0 kH/s"; el("swOn").textContent = "0 / 0"; el("swSh").textContent = "0"; el("swBest").textContent = "0";
-    grid.innerHTML = "<div class='hint'>No CYD or ESP32 miners added yet. Click <b>Add This Miner</b> or enter a LAN IP above.</div>";
+    grid.className = "sw-grid";
+    grid.innerHTML = "<div class='hint'>No miners added yet. Click <b>Auto-Discover LAN</b>, <b>Add This Miner</b>, or enter a LAN IP above.</div>";
     return;
   }
   const res = await Promise.all(list.map(async m => {
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 3500);
-    try {
-      const r = await fetch("http://" + m.ip + "/api/status", { signal: ctrl.signal, cache: "no-store" });
-      clearTimeout(tid);
-      if (!r.ok) throw new Error(r.status);
-      return { m, ok: true, d: await r.json() };
-    } catch { clearTimeout(tid); return { m, ok: false }; }
+    const hit = await probeMinerIp(m.ip, 3000);
+    if (!hit) return { m, ok: false };
+    return { m, ok: true, kind: hit.kind, d: hit.d, khs: hit.khs };
   }));
 
   let totKh = 0, online = 0, totSh = 0, bestD = 0;
   for (const x of res) {
     if (x.ok && x.d) {
       online++;
-      totKh += Number(x.d.hashrate_khs) || 0;
-      totSh += Number(x.d.shares_accepted) || 0;
-      const b = Number(x.d.all_time_best != null ? x.d.all_time_best : x.d.best_diff) || 0;
+      totKh += x.khs;
+      const sh = x.kind === "cyd" ? (Number(x.d.shares_accepted) || 0) : (Number(x.d.sharesAccepted) || 0);
+      totSh += sh;
+      const b = x.kind === "cyd" ? (Number(x.d.all_time_best != null ? x.d.all_time_best : x.d.best_diff) || 0) : (Number(x.d.bestDiff) || 0);
       if (b > bestD) bestD = b;
     }
   }
-  el("swKh").textContent = totKh >= 1000 ? (totKh / 1000).toFixed(2) + " MH/s" : totKh.toFixed(1) + " kH/s";
+  const fmtRate = k => k >= 1e9 ? (k / 1e9).toFixed(2) + " TH/s" : (k >= 1e6 ? (k / 1e6).toFixed(2) + " GH/s" : (k >= 1e3 ? (k / 1e3).toFixed(2) + " MH/s" : k.toFixed(1) + " kH/s"));
+  el("swKh").textContent = fmtRate(totKh);
   el("swOn").textContent = online + " / " + list.length;
   el("swSh").textContent = totSh.toLocaleString();
   el("swBest").textContent = fmtDiff(bestD);
 
+  if (swView === "list") {
+    grid.className = "";
+    grid.innerHTML = "<div style='overflow-x:auto;margin-top:12px'><table class='tbl'><thead><tr><th>Miner</th><th>IP</th><th>Rate</th><th>Shares</th><th>Best Diff</th><th>Pool</th><th></th></tr></thead><tbody>" +
+      res.map(x => {
+        if (!x.ok) return "<tr><td>" + esc(x.m.label) + "</td><td>" + esc(x.m.ip) + "</td><td><span class='pill rd'>Offline</span></td><td>--</td><td>--</td><td>--</td><td><button class='btn bad sm' onclick=\"rmSwarm('" + esc(x.m.ip) + "')\">Remove</button></td></tr>";
+        const d = x.d;
+        const title = x.kind === "cyd" ? ((d.device_name && d.device_name.trim()) ? d.device_name.trim() : x.m.label) : (d.hostname || x.m.label);
+        const sh = x.kind === "cyd" ? (d.shares_accepted || 0) : (d.sharesAccepted || 0);
+        const best = x.kind === "cyd" ? (d.all_time_best != null ? d.all_time_best : d.best_diff) : (d.bestDiff || 0);
+        const pool = x.kind === "cyd" ? (d.pool ? d.pool.address + ":" + d.pool.port : "--") : (d.stratumURL || "--");
+        return "<tr><td><a href='http://" + esc(x.m.ip) + "/' target='_blank' style='color:var(--tx);font-weight:700'>" + esc(title) + "</a></td><td>" + esc(x.m.ip) + "</td><td style='color:var(--gn);font-weight:700'>" + fmtRate(x.khs) + "</td><td>" + sh + "</td><td>" + fmtDiff(best) + "</td><td>" + esc(pool) + "</td><td><button class='btn bad sm' onclick=\"rmSwarm('" + esc(x.m.ip) + "')\">Remove</button></td></tr>";
+      }).join("") + "</tbody></table></div>";
+    return;
+  }
+
+  grid.className = "sw-grid";
   grid.innerHTML = res.map(x => {
     if (!x.ok) {
       return "<div class='sw-card off'><div class='sw-top'><span class='sw-ip'>" + esc(x.m.label) + "</span><span class='pill rd'>Offline</span></div><div class='ss'>" + esc(x.m.ip) + "</div><div class='brow'><button class='btn bad sm' onclick=\"rmSwarm('" + esc(x.m.ip) + "')\">Remove</button></div></div>";
     }
     const d = x.d;
-    const isBak = !!(d.pool && d.pool.backup);
-    const title = (d.device_name && d.device_name.trim()) ? d.device_name.trim() : x.m.label;
-    return "<div class='sw-card'><div class='sw-top'><span class='sw-ip'><a href='http://" + esc(x.m.ip) + "/' target='_blank'>" + esc(title) + "</a></span><span class='pill " + (isBak ? "or" : "gn") + "'>" + (Number(d.hashrate_khs) || 0).toFixed(1) + " kH/s</span></div>" +
-      "<div class='ss'>" + esc(x.m.ip) + " &middot; " + esc(d.board || "ESP32") + " &middot; " + esc(d.hcukos || "") + "</div>" +
-      "<div class='ss'>Pool: " + esc(d.pool ? d.pool.address + ":" + d.pool.port : "--") + "</div>" +
-      "<div class='ss'>Shares: <b>" + (d.shares_accepted || 0) + "</b> &middot; Best: <b>" + fmtDiff(d.all_time_best != null ? d.all_time_best : d.best_diff) + "</b> &middot; Up: " + fmtUp(d.uptime_s) + "</div>" +
+    const isBak = x.kind === "cyd" && !!(d.pool && d.pool.backup);
+    const title = x.kind === "cyd" ? ((d.device_name && d.device_name.trim()) ? d.device_name.trim() : x.m.label) : (d.hostname || x.m.label);
+    const sub = x.kind === "cyd" ? (esc(x.m.ip) + " &middot; " + esc(d.board || "ESP32") + " &middot; " + esc(d.hcukos || "")) : (esc(x.m.ip) + " &middot; " + esc(d.ASICModel || "Miner") + " &middot; " + esc(d.version || ""));
+    const pool = x.kind === "cyd" ? (d.pool ? d.pool.address + ":" + d.pool.port : "--") : (d.stratumURL || "--");
+    const sh = x.kind === "cyd" ? (d.shares_accepted || 0) : (d.sharesAccepted || 0);
+    const best = x.kind === "cyd" ? (d.all_time_best != null ? d.all_time_best : d.best_diff) : (d.bestDiff || 0);
+    return "<div class='sw-card'><div class='sw-top'><span class='sw-ip'><a href='http://" + esc(x.m.ip) + "/' target='_blank'>" + esc(title) + "</a></span><span class='pill " + (isBak ? "or" : "gn") + "'>" + fmtRate(x.khs) + "</span></div>" +
+      "<div class='ss'>" + sub + "</div>" +
+      "<div class='ss'>Pool: " + esc(pool) + "</div>" +
+      "<div class='ss'>Shares: <b>" + sh + "</b> &middot; Best: <b>" + fmtDiff(best) + "</b></div>" +
       "<div class='brow'><a class='btn sec sm' href='http://" + esc(x.m.ip) + "/' target='_blank'>Open</a><button class='btn bad sm' onclick=\"rmSwarm('" + esc(x.m.ip) + "')\">Remove</button></div></div>";
   }).join("");
 }

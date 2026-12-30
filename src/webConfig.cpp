@@ -363,6 +363,9 @@ void fillMinerStatusJson(JsonDocument &doc)
   doc["free_heap"] = ESP.getFreeHeap();
   // hcukOS additions
   doc["hcukos"] = HCUKOS_CYD_VERSION;
+  doc["stratum_ua"] = HCUKOS_STRATUM_UA;
+  doc["github_repo"] = HCUKOS_GITHUB_REPO;
+  doc["lcd_alert_active"] = hcukLcdAlertActive();
   doc["board"] = HCUKOS_BOARD_NAME;
   doc["board_id"] = HCUKOS_BOARD_ID;
   doc["theme"] = Settings.WebTheme;

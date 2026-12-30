@@ -69,8 +69,10 @@ void hcukApplyHostname()
 
 static constexpr uint32_t BS_MAGIC = 0x48434232UL; // "HCB2"
 static constexpr uint32_t BS_VER_V1 = 1;
-static constexpr uint32_t BS_VER = 2;
-static constexpr uint8_t BS_MAX_TOP = 10;
+static constexpr uint32_t BS_VER_V2 = 2;
+static constexpr uint32_t BS_VER = 3;
+static constexpr uint8_t BS_MAX_TOP_OLD = 10;
+static constexpr uint8_t BS_MAX_TOP = 25; // CYD-03: Top 25 best shares
 static const char *DAILY_RING_PATH = "/hcuk_daily_best.bin";
 static const char *DAILY_RING_TMP = "/hcuk_daily_best.tmp";
 
@@ -100,7 +102,25 @@ struct BestSharesStoreV1
   uint8_t count;
   uint8_t pad;
   uint32_t allTimeBlocks;
-  TopShareEntry top[BS_MAX_TOP];
+  TopShareEntry top[BS_MAX_TOP_OLD];
+};
+
+struct BestSharesStoreV2
+{
+  uint32_t magic;
+  uint32_t version;
+  double allTimeBest;
+  double best24h;
+  double best7d;
+  uint32_t win24hStart;
+  uint32_t win7dStart;
+  uint8_t win24hEpoch;
+  uint8_t win7dEpoch;
+  uint8_t count;
+  uint8_t allTimeBestHasEpoch;
+  uint32_t allTimeBlocks;
+  uint32_t allTimeBestTs;
+  TopShareEntry top[BS_MAX_TOP_OLD];
 };
 
 struct BestSharesStore
@@ -120,6 +140,38 @@ struct BestSharesStore
   uint32_t allTimeBestTs;
   TopShareEntry top[BS_MAX_TOP];
 };
+
+// CYD-06: Thread-safe LCD alert state
+static std::mutex s_lcdAlertMutex;
+static HcukLcdAlert s_lcdAlert = {};
+
+void hcukTriggerLcdAlert(bool isBlock, double diff, const char *pool)
+{
+  std::lock_guard<std::mutex> lock(s_lcdAlertMutex);
+  s_lcdAlert.active = true;
+  s_lcdAlert.isBlock = isBlock;
+  s_lcdAlert.diff = diff;
+  strlcpy(s_lcdAlert.pool, pool ? pool : "", sizeof(s_lcdAlert.pool));
+}
+
+bool hcukLcdAlertActive()
+{
+  std::lock_guard<std::mutex> lock(s_lcdAlertMutex);
+  return s_lcdAlert.active;
+}
+
+bool hcukGetLcdAlert(HcukLcdAlert &out)
+{
+  std::lock_guard<std::mutex> lock(s_lcdAlertMutex);
+  out = s_lcdAlert;
+  return s_lcdAlert.active;
+}
+
+void hcukDismissLcdAlert()
+{
+  std::lock_guard<std::mutex> lock(s_lcdAlertMutex);
+  s_lcdAlert.active = false;
+}
 
 static std::mutex s_bsMutex;
 static BestSharesStore s_bs = {};
@@ -237,11 +289,32 @@ void hcukBestSharesInit()
         s_bs = tmp;
       }
     }
+    else if (len == sizeof(BestSharesStoreV2))
+    {
+      BestSharesStoreV2 v2 = {};
+      if (p.getBytes("state", &v2, sizeof(v2)) == sizeof(v2) &&
+          v2.magic == BS_MAGIC && v2.version == BS_VER_V2 && v2.count <= BS_MAX_TOP_OLD)
+      {
+        s_bs.allTimeBest = v2.allTimeBest;
+        s_bs.best24h = v2.best24h;
+        s_bs.best7d = v2.best7d;
+        s_bs.win24hStart = v2.win24hStart;
+        s_bs.win7dStart = v2.win7dStart;
+        s_bs.win24hEpoch = v2.win24hEpoch;
+        s_bs.win7dEpoch = v2.win7dEpoch;
+        s_bs.count = v2.count;
+        s_bs.allTimeBestHasEpoch = v2.allTimeBestHasEpoch;
+        s_bs.allTimeBlocks = v2.allTimeBlocks;
+        s_bs.allTimeBestTs = v2.allTimeBestTs;
+        memcpy(s_bs.top, v2.top, sizeof(v2.top));
+        s_bsDirty = true;
+      }
+    }
     else if (len == sizeof(BestSharesStoreV1))
     {
       BestSharesStoreV1 v1 = {};
       if (p.getBytes("state", &v1, sizeof(v1)) == sizeof(v1) &&
-          v1.magic == BS_MAGIC && v1.version == BS_VER_V1 && v1.count <= BS_MAX_TOP)
+          v1.magic == BS_MAGIC && v1.version == BS_VER_V1 && v1.count <= BS_MAX_TOP_OLD)
       {
         s_bs.allTimeBest = v1.allTimeBest;
         s_bs.best24h = v1.best24h;
@@ -299,12 +372,15 @@ void hcukRecordBestShare(double diff, bool isBlock, const char *pool, bool isBac
     s_sessionBestTs = nowVal;
     s_sessionBestHasEpoch = isEp;
   }
+  const double prevAtb = s_bs.allTimeBest;
+  bool newAtb = false;
   if (diff > s_bs.allTimeBest)
   {
     s_bs.allTimeBest = diff;
     s_bs.allTimeBestTs = nowVal;
     s_bs.allTimeBestHasEpoch = isEp;
     changed = true;
+    newAtb = (prevAtb > 0.0);
   }
   if (diff > s_bs.best24h)
   {
@@ -322,6 +398,10 @@ void hcukRecordBestShare(double diff, bool isBlock, const char *pool, bool isBac
     s_bs.allTimeBlocks++;
     changed = true;
     s_bsForceFlush = true;
+  }
+  if (Settings.lcdAlertEnabled && (isBlock || newAtb))
+  {
+    hcukTriggerLcdAlert(isBlock, diff, pool);
   }
 
   // Update 365-day UTC daily best ring (RAM only here; Core 0 flushes SPIFFS)
@@ -497,84 +577,121 @@ static void handleUi(WebServer &s)
 
 // ------------------------------------------------------- Best Shares API --
 
+static void appendJsonEscaped(String &dst, const char *src)
+{
+  if (!src) return;
+  for (const char *p = src; *p; ++p)
+  {
+    if (*p == '"' || *p == '\\') { dst += '\\'; dst += *p; }
+    else if ((unsigned char)*p >= 0x20) dst += *p;
+  }
+}
+
+// CYD-02 + CYD-03 + CYD-08: Stream /api/best-shares directly in small chunks without
+// allocating a 10+ KB DynamicJsonDocument + duplicate serialized String on the heap.
 static void handleBestSharesGet(WebServer &s)
 {
-  DynamicJsonDocument d(6144);
+  s.sendHeader("Cache-Control", "no-store");
+  s.sendHeader("Access-Control-Allow-Origin", "*");
+  s.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  s.send(200, "application/json", "");
+
+  BestSharesStore snap;
+  RollingBestSummary r;
+  double cur = 0, sessBest = 0, allBest = 0;
+  uint32_t nowVal = 0, todayDay = 0, sessTs = 0, sessBlocks = 0;
+  uint8_t isEp = 0, sessHasEp = 0;
+  double d31Vals[31];
+  uint32_t d31Days[31];
+  int d31Count = 0;
+
   {
     std::lock_guard<std::mutex> lock(s_bsMutex);
-    uint8_t isEp = 0;
-    uint32_t nowVal = nowTimeOrUptime(isEp);
+    nowVal = nowTimeOrUptime(isEp);
     rollWindowsLocked(nowVal, isEp);
-    const double cur = getBestDiff();
-    const double sessBest = cur > s_sessionBest ? cur : s_sessionBest;
-    const double allBest = cur > s_bs.allTimeBest ? cur : s_bs.allTimeBest;
-
-    d["clock_synced"] = (isEp != 0);
-    d["now_epoch"] = isEp ? nowVal : 0;
-    d["session_best"] = sessBest;
-    d["session_best_ts"] = s_sessionBestTs;
-    d["session_best_has_epoch"] = (s_sessionBestHasEpoch != 0);
-    d["all_time_best"] = allBest;
-    d["all_time_best_ts"] = s_bs.allTimeBestTs;
-    d["all_time_best_has_epoch"] = (s_bs.allTimeBestHasEpoch != 0);
-    d["best_24h"] = cur > s_bs.best24h ? cur : s_bs.best24h;
-    d["best_7d"] = cur > s_bs.best7d ? cur : s_bs.best7d;
-    d["session_blocks"] = s_sessionBlocks;
-    d["all_time_blocks"] = s_bs.allTimeBlocks;
-
-    const uint32_t todayDay = isEp ? (nowVal / 86400UL) : s_dailyRing.lastDayIndex;
-    const RollingBestSummary r = hcukDailyRingComputeRolling(s_dailyRing, todayDay, sessBest);
-    JsonObject roll = d.createNestedObject("rolling");
-    roll["history_days"] = r.historyDays;
-    roll["w1d"] = r.w1d;
-    roll["w7d"] = r.w7d;
-    roll["w30d"] = r.w30d;
-    roll["w60d"] = r.w60d;
-    roll["w90d"] = r.w90d;
-    roll["w180d"] = r.w180d;
-    roll["w365d"] = r.w365d;
-
-    JsonObject lit = d.createNestedObject("lit");
-    lit["w1d"] = r.lit1d;
-    lit["w7d"] = r.lit7d;
-    lit["w30d"] = r.lit30d;
-    lit["w60d"] = r.lit60d;
-    lit["w90d"] = r.lit90d;
-    lit["w180d"] = r.lit180d;
-    lit["w365d"] = r.lit365d;
-
-    JsonArray d31 = d.createNestedArray("daily31");
+    cur = getBestDiff();
+    sessBest = cur > s_sessionBest ? cur : s_sessionBest;
+    allBest = cur > s_bs.allTimeBest ? cur : s_bs.allTimeBest;
+    sessTs = s_sessionBestTs;
+    sessHasEp = s_sessionBestHasEpoch;
+    sessBlocks = s_sessionBlocks;
+    snap = s_bs;
+    todayDay = isEp ? (nowVal / 86400UL) : s_dailyRing.lastDayIndex;
+    r = hcukDailyRingComputeRolling(s_dailyRing, todayDay, sessBest);
     if (todayDay >= 30)
     {
+      d31Count = 31;
       for (int i = 30; i >= 0; --i)
       {
         const uint32_t dayIdx = todayDay - (uint32_t)i;
-        char iso[12];
-        hcukDayIndexToIsoDate(dayIdx, iso, sizeof(iso));
         double val = hcukDailyRingGetDay(s_dailyRing, dayIdx);
         if (i == 0 && sessBest > val) val = sessBest;
-        JsonObject o = d31.createNestedObject();
-        o["date"] = iso;
-        o["diff"] = val;
+        d31Days[30 - i] = dayIdx;
+        d31Vals[30 - i] = val;
       }
     }
-
-    JsonArray arr = d.createNestedArray("top");
-    for (uint8_t i = 0; i < s_bs.count && i < BS_MAX_TOP; i++)
-    {
-      JsonObject o = arr.createNestedObject();
-      o["diff"] = s_bs.top[i].diff;
-      o["ts"] = s_bs.top[i].ts;
-      o["uptime_s"] = s_bs.top[i].uptime_s;
-      o["pool"] = s_bs.top[i].pool;
-      o["backup"] = s_bs.top[i].isBackup != 0;
-      o["block"] = s_bs.top[i].isBlock != 0;
-      o["has_epoch"] = s_bs.top[i].hasEpoch != 0;
-    }
   }
-  String out;
-  serializeJson(d, out);
-  sendJson(s, 200, out, true);
+
+  char buf[512];
+  snprintf(buf, sizeof(buf),
+    "{\"clock_synced\":%s,\"now_epoch\":%lu,\"session_best\":%.6g,\"session_best_ts\":%lu,"
+    "\"session_best_has_epoch\":%s,\"all_time_best\":%.6g,\"all_time_best_ts\":%lu,"
+    "\"all_time_best_has_epoch\":%s,\"best_24h\":%.6g,\"best_7d\":%.6g,"
+    "\"session_blocks\":%lu,\"all_time_blocks\":%lu,",
+    isEp ? "true" : "false", (unsigned long)(isEp ? nowVal : 0), sessBest, (unsigned long)sessTs,
+    sessHasEp ? "true" : "false", allBest, (unsigned long)snap.allTimeBestTs,
+    snap.allTimeBestHasEpoch ? "true" : "false",
+    cur > snap.best24h ? cur : snap.best24h,
+    cur > snap.best7d ? cur : snap.best7d,
+    (unsigned long)sessBlocks, (unsigned long)snap.allTimeBlocks);
+  s.sendContent(buf);
+
+  snprintf(buf, sizeof(buf),
+    "\"rolling\":{\"history_days\":%lu,\"w1d\":%.6g,\"w7d\":%.6g,\"w30d\":%.6g,\"w60d\":%.6g,"
+    "\"w90d\":%.6g,\"w120d\":%.6g,\"w150d\":%.6g,\"w180d\":%.6g,\"w210d\":%.6g,"
+    "\"w240d\":%.6g,\"w270d\":%.6g,\"w300d\":%.6g,\"w330d\":%.6g,\"w365d\":%.6g},",
+    (unsigned long)r.historyDays,
+    r.w1d, r.w7d, r.w30d, r.w60d, r.w90d, r.w120d, r.w150d,
+    r.w180d, r.w210d, r.w240d, r.w270d, r.w300d, r.w330d, r.w365d);
+  s.sendContent(buf);
+
+  snprintf(buf, sizeof(buf),
+    "\"lit\":{\"w1d\":%s,\"w7d\":%s,\"w30d\":%s,\"w60d\":%s,\"w90d\":%s,"
+    "\"w120d\":%s,\"w150d\":%s,\"w180d\":%s,\"w210d\":%s,\"w240d\":%s,"
+    "\"w270d\":%s,\"w300d\":%s,\"w330d\":%s,\"w365d\":%s},\"daily31\":[",
+    r.lit1d?"true":"false", r.lit7d?"true":"false", r.lit30d?"true":"false", r.lit60d?"true":"false",
+    r.lit90d?"true":"false", r.lit120d?"true":"false", r.lit150d?"true":"false", r.lit180d?"true":"false",
+    r.lit210d?"true":"false", r.lit240d?"true":"false", r.lit270d?"true":"false", r.lit300d?"true":"false",
+    r.lit330d?"true":"false", r.lit365d?"true":"false");
+  s.sendContent(buf);
+
+  for (int i = 0; i < d31Count; ++i)
+  {
+    char iso[12];
+    hcukDayIndexToIsoDate(d31Days[i], iso, sizeof(iso));
+    snprintf(buf, sizeof(buf), "%s{\"date\":\"%s\",\"diff\":%.6g}", i ? "," : "", iso, d31Vals[i]);
+    s.sendContent(buf);
+  }
+  s.sendContent("],\"top\":[");
+
+  for (uint8_t i = 0; i < snap.count && i < BS_MAX_TOP; ++i)
+  {
+    String item;
+    item.reserve(160);
+    if (i) item += ',';
+    snprintf(buf, sizeof(buf), "{\"diff\":%.6g,\"ts\":%lu,\"uptime_s\":%lu,\"pool\":\"",
+      snap.top[i].diff, (unsigned long)snap.top[i].ts, (unsigned long)snap.top[i].uptime_s);
+    item += buf;
+    appendJsonEscaped(item, snap.top[i].pool);
+    snprintf(buf, sizeof(buf), "\",\"backup\":%s,\"block\":%s,\"has_epoch\":%s}",
+      snap.top[i].isBackup ? "true" : "false",
+      snap.top[i].isBlock ? "true" : "false",
+      snap.top[i].hasEpoch ? "true" : "false");
+    item += buf;
+    s.sendContent(item);
+  }
+  s.sendContent("]}");
+  s.sendContent("");
 }
 
 static void handleBestSharesReset(WebServer &s)
@@ -656,6 +773,18 @@ static void handleConfigGet(WebServer &s)
   d["status_led"] = c.statusLed;
   d["led_mode"] = c.ledMode;
   d["led_screen_off"] = c.ledScreenOff;
+  d["led_screen_dim"] = c.ledScreenDim;
+  d["lcd_alert"] = c.lcdAlertEnabled;
+  d["tft_refresh_sec"] = c.TftRefreshSec;
+  d["low_overhead"] = c.lowOverheadMining;
+  d["github_repo"] = HCUKOS_GITHUB_REPO;
+  d["stratum_ua"] = HCUKOS_STRATUM_UA;
+  d["sv2_supported"] = false;
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  d["sv2_note"] = "ESP32-S3 has internal SRAM headroom for a future SV2 Noise client, but this NerdMiner SV1 codebase does not yet include an SV2 client.";
+#else
+  d["sv2_note"] = "Classic ESP32 fails the mandatory RAM gate for SV2 Noise/X25519 alongside WiFi + Web UI + TFT (SV1 only).";
+#endif
 #ifdef NO_DISPLAY
   d["led_enabled"] = c.statusLed;
 #elif defined(HAS_RGB_LED)
@@ -733,6 +862,10 @@ static void handleConfigPost(WebServer &s)
   if (d.containsKey("status_led")) next.statusLed = d["status_led"].as<bool>();
   if (d.containsKey("led_mode")) next.ledMode = constrain(d["led_mode"].as<int>(), LED_MODE_OFF, LED_MODE_STEADY);
   if (d.containsKey("led_screen_off")) next.ledScreenOff = d["led_screen_off"].as<bool>();
+  if (d.containsKey("led_screen_dim")) next.ledScreenDim = d["led_screen_dim"].as<bool>();
+  if (d.containsKey("lcd_alert")) next.lcdAlertEnabled = d["lcd_alert"].as<bool>();
+  if (d.containsKey("tft_refresh_sec")) next.TftRefreshSec = constrain(d["tft_refresh_sec"].as<int>(), 1, 5);
+  if (d.containsKey("low_overhead")) next.lowOverheadMining = d["low_overhead"].as<bool>();
   if (d.containsKey("led_enabled"))
   {
     const bool en = d["led_enabled"].as<bool>();
@@ -1099,12 +1232,21 @@ static void handleUpdateUpload(WebServer &s)
         Update.abort();
         return;
       }
-      if (u.currentSize > 14 && (u.buf[12] != 0x00 || u.buf[13] != 0x00))
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+      if (u.currentSize > 14 && (u.buf[12] != 0x09 || u.buf[13] != 0x00))
       {
-        s_otaErr = "This image is not built for the ESP32.";
+        s_otaErr = "This image is not built for the ESP32-S3.";
         Update.abort();
         return;
       }
+#else
+      if (u.currentSize > 14 && (u.buf[12] != 0x00 || u.buf[13] != 0x00))
+      {
+        s_otaErr = "This image is not built for the classic ESP32.";
+        Update.abort();
+        return;
+      }
+#endif
     }
     if (Update.write(u.buf, u.currentSize) != u.currentSize)
       s_otaErr = String("Write failed: ") + Update.errorString();
@@ -1123,6 +1265,52 @@ static void handleUpdateUpload(WebServer &s)
   }
 }
 
+// CYD-04: Lightweight mDNS HTTP service discovery (0 extra heap/socket churn)
+static void handleSwarmMdns(WebServer &s)
+{
+  s.sendHeader("Cache-Control", "no-store");
+  s.sendHeader("Access-Control-Allow-Origin", "*");
+  int n = MDNS.queryService("http", "tcp");
+  String out;
+  out.reserve(512);
+  out = "{\"miners\":[";
+  int emitted = 0;
+  for (int i = 0; i < n && emitted < 16; ++i)
+  {
+    IPAddress ip = MDNS.IP(i);
+    if (ip[0] == 0) continue;
+    String ipStr = ip.toString();
+    String host = MDNS.hostname(i);
+    if (emitted++) out += ',';
+    out += "{\"ip\":\"";
+    out += ipStr;
+    out += "\",\"label\":\"";
+    appendJsonEscaped(out, host.c_str());
+    out += "\"}";
+  }
+  out += "]}";
+  s.send(200, "application/json", out);
+}
+
+// CYD-06: Preview & dismiss LCD alert from System UI
+static void handleLcdAlertPreview(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { sendJson(s, 403, F("{\"ok\":false,\"message\":\"Forbidden\"}")); return; }
+  bool isBlk = s.hasArg("block") && s.arg("block") == "1";
+  double diff = hcukAllTimeBest() > 0 ? hcukAllTimeBest() : 1234.56;
+  hcukTriggerLcdAlert(isBlk, diff, activePoolAddress().c_str());
+  sendJson(s, 200, F("{\"ok\":true}"));
+}
+
+static void handleLcdAlertDismiss(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { sendJson(s, 403, F("{\"ok\":false,\"message\":\"Forbidden\"}")); return; }
+  hcukDismissLcdAlert();
+  sendJson(s, 200, F("{\"ok\":true}"));
+}
+
 void hcukRegisterRoutes(WebServer &server)
 {
   server.on("/", HTTP_GET, [&server]() { handleUi(server); });
@@ -1138,6 +1326,9 @@ void hcukRegisterRoutes(WebServer &server)
   server.on("/api/restore", HTTP_POST, [&server]() { handleRestoreDone(server); }, [&server]() { handleRestoreUpload(server); });
   server.on("/api/reboot", HTTP_POST, [&server]() { handleReboot(server); });
   server.on("/api/factory-reset", HTTP_POST, [&server]() { handleFactoryReset(server); });
+  server.on("/api/swarm-mdns", HTTP_GET, [&server]() { handleSwarmMdns(server); });
+  server.on("/api/lcd-alert-preview", HTTP_POST, [&server]() { handleLcdAlertPreview(server); });
+  server.on("/api/lcd-alert-dismiss", HTTP_POST, [&server]() { handleLcdAlertDismiss(server); });
   server.on("/update", HTTP_POST, [&server]() { handleUpdateDone(server); }, [&server]() { handleUpdateUpload(server); });
 }
 

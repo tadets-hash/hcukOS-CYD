@@ -26,7 +26,9 @@
 #include <esp_timer.h>
  
 //10 Jobs per second
-#define NONCE_PER_JOB_SW 4096
+// hcukOS beta.4: 32768 nonces (~95ms on Core 0) cuts per-chunk JobResult heap allocs
+// and s_job_mutex churn by 8x while keeping job-change abort latency <1ms (checked every 256 nonces).
+#define NONCE_PER_JOB_SW 32768
 // The SW and HW miners must never hash the same nonce of a job (the pool
 // refuses the second one as "Duplicate"). The pipelined HW loop searches
 // byte-swapped nonces from its own cursor, so native-space chunk ranges alone
@@ -1131,20 +1133,26 @@ void minerWorkerSw(void * task_id)
       result->nonce = 0xFFFFFFFF;
       result->id = job->id;
       result->nonce_count = job->nonce_count;
-      uint8_t job_in_work = job->id & 0xFF;
-      for (uint32_t n = 0; n < job->nonce_count; ++n)
+      const uint8_t job_in_work = job->id & 0xFF;
+      const uint32_t nonce_start = job->nonce_start;
+      const uint32_t nonce_count = job->nonce_count;
+      const uint32_t *const midstate = job->midstate;
+      uint8_t *const tail = job->sha_buffer + 64;
+      uint32_t *const nonce_ptr = (uint32_t *)(tail + 12);
+      const uint32_t *const bake = job->bake;
+      for (uint32_t n = 0; n < nonce_count; ++n)
       {
-        ((uint32_t*)(job->sha_buffer+64+12))[0] = swNonce(job->nonce_start, n);
+        *nonce_ptr = swNonce(nonce_start, n);
         #ifdef DEBUG_MINING
         (*myDebugCounter)++;
         #endif
 #if defined(NERD_SW_ASM)
         // Assembly prefilter first (classic ESP32 and S3); the C version only
         // runs for the 1 nonce in 65536 that passes it, to produce the hash.
-        if (nerd_sha256d_prefilter(job->midstate, job->sha_buffer+64, job->bake) &&
-            nerd_sha256d_baked(job->midstate, job->sha_buffer+64, job->bake, hash))
+        if (nerd_sha256d_prefilter(midstate, tail, bake) &&
+            nerd_sha256d_baked(midstate, tail, bake, hash))
 #else
-        if (nerd_sha256d_baked(job->midstate, job->sha_buffer+64, job->bake, hash))
+        if (nerd_sha256d_baked(midstate, tail, bake, hash))
 #endif
         {
           double diff_hash = diff_from_target(hash);
@@ -1152,14 +1160,14 @@ void minerWorkerSw(void * task_id)
           if (diff_hash > result->difficulty)
           {
             result->difficulty = diff_hash;
-            result->nonce = swNonce(job->nonce_start, n);
+            result->nonce = swNonce(nonce_start, n);
             memcpy(result->hash, hash, 32);
           }
         }
 
-        if ( (uint16_t)(n & 0xFF) == 0 &&s_working_current_job_id != job_in_work)
+        if ((n & 0xFF) == 0 && s_working_current_job_id != job_in_work)
         {
-          result->nonce_count = n+1;
+          result->nonce_count = n + 1;
           break;
         }
       }
@@ -2516,7 +2524,19 @@ void runMonitor(void *name)
       applyPendingSettings(); // from the LAN settings page
       webMonitorDataTick();   // price / block height for the live web monitor
       backlightTick();
-      drawCurrentScreen(mElapsed);
+      {
+        static uint32_t s_drawTick = 0;
+        const int refreshSec = constrain(Settings.TftRefreshSec, 1, 5);
+        bool skipDraw = false;
+#if defined(HAS_BACKLIGHT_CONTROL)
+        // Skip SPI screen redraws while backlight is off and no LCD alert is active (frees Core 0 for SW mining)
+        if (ledcRead(0) == 0 && !hcukLcdAlertActive())
+          skipDraw = true;
+#endif
+        if (!skipDraw && (hcukLcdAlertActive() || (s_drawTick % (uint32_t)refreshSec) == 0))
+          drawCurrentScreen(mElapsed);
+        s_drawTick++;
+      }
 
       // Monitor state when hashrate is 0.0
       if (elapsedKHs == 0)
@@ -2543,7 +2563,17 @@ void runMonitor(void *name)
           currentIntervalIndex++;
       }    
     }
-    animateCurrentScreen(frame);
+    {
+      bool runAnim = true;
+#if defined(HAS_BACKLIGHT_CONTROL)
+      if (ledcRead(0) == 0 || hcukLcdAlertActive())
+        runAnim = false;
+      else if (Settings.TftRefreshSec >= 2 && (frame & 1))
+        runAnim = false; // 5 Hz animation on 2s/5s refresh modes to save Core 0 SPI cycles for mining
+#endif
+      if (runAnim)
+        animateCurrentScreen(frame);
+    }
     doLedStuff(frame);
 
     vTaskDelay(DELAY / portTICK_PERIOD_MS);

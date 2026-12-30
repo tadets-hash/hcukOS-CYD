@@ -89,6 +89,7 @@ void initDisplay()
 #include "../../monitor.h"
 #include "../../sunTimes.h"
 #include "../../hcukosLogic.h"
+#include "../../hcukosCyd.h"
 extern TSettings Settings;
 
 static volatile uint32_t s_lastScreenActivity = 0; // millis(); 0 = boot
@@ -99,6 +100,15 @@ static volatile bool s_quietSleptScreen = false;   // screen was turned off by Q
 bool hcukQuietHoursActive()
 {
   return s_quietActive;
+}
+
+bool hcukScreenIsDimmed()
+{
+  const int duty = ledcRead(0);
+  if (duty <= 0) return false; // completely off (handled by ledScreenOff)
+  if (s_quietActive && Settings.QuietMode == 0) return true;
+  if (s_backlightLevel > 0 && s_backlightLevel < Settings.Brightness) return true;
+  return false;
 }
 
 static bool nightDimLocationSet()
@@ -142,6 +152,16 @@ bool wakeScreen()
 
 void backlightTick()
 {
+  // CYD-06: While an LCD Best Share / Block alert is active, keep screen awake at full brightness
+  if (hcukLcdAlertActive())
+  {
+    const int full = constrain(Settings.Brightness, 1, 255);
+    if (ledcRead(0) != full)
+      ledcWrite(0, full);
+    s_backlightLevel = full;
+    return;
+  }
+
   // Quiet Hours schedule (driven by NTP local clock): dim or sleep overnight,
   // and automatically wake back up when Quiet Hours end or are disabled.
   bool inQuiet = false;
@@ -293,4 +313,5 @@ void doLedStuff(unsigned long frame)
 
 #ifndef HAS_BACKLIGHT_CONTROL
 bool hcukQuietHoursActive() { return false; }
+bool hcukScreenIsDimmed() { return false; }
 #endif

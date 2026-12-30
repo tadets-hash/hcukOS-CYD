@@ -6,6 +6,7 @@
 #include "rgbLed.h"
 #include "monitor.h"
 #include "../storage/storage.h"
+#include "../../hcukosCyd.h"
 
 extern TSettings Settings;
 extern monitor_data mMonitor;
@@ -92,6 +93,8 @@ void rgbLedTick(void)
 
   if (Settings.ledScreenOff && ledcRead(0) == 0)
     rgb = 0; // screen switched or timed out off (backlight is LEDC channel 0)
+  else if (Settings.ledScreenDim && hcukScreenIsDimmed())
+    rgb = 0; // CYD-05: LED off while screen is dimmed (Quiet Hours Dim / Night Dim)
   show(rgb);
 }
 

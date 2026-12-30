@@ -415,11 +415,14 @@ static void drawHeader(const HdrV &h)
   if (!wBegin(W, HDR_H, C_BG))
     return;
 
-  // wordmark
-  int wn = textW("hcuk", 14);
-  text(wgt, "hcuk", 2, 5, 14, C_TEXT, C_BG);
-  text(wgt, "OS", 2 + wn + 1, 5, 14, cAcc, C_BG);
-  int wm = 2 + wn + 1 + textW("OS", 14);
+  // CYD-01: unified hcukOS wordmark (hc White, uk Crimson Red #EF3B4D, OS Cyber Teal #2DD4BF)
+  const uint16_t C_HCUK_UK = RGB565(239, 59, 77);
+  const uint16_t C_HCUK_OS = RGB565(45, 212, 191);
+  int whc = textW("hc", 14), wuk = textW("uk", 14), wos = textW("OS", 14);
+  text(wgt, "hc", 2, 5, 14, C_TEXT, C_BG);
+  text(wgt, "uk", 2 + whc, 5, 14, C_HCUK_UK, C_BG);
+  text(wgt, "OS", 2 + whc + wuk + 1, 5, 14, C_HCUK_OS, C_BG);
+  int wm = 2 + whc + wuk + 1 + wos;
 
   // state chip
   const char *label = "SETUP";
@@ -773,10 +776,13 @@ static void paintLoading(TFT_eSPI &d)
     d.drawArc(cx, cy, r, ri, a0, a0 + 11, c, C_BG, true);
   }
   text(d, "#", cx, cy - 27, 54, C_TEXT, C_BG, Align::TopCenter);
-  int wn = textW("hcuk", 30), wm = textW("OS", 30);
-  int x0 = cx - (wn + wm + 2) / 2;
-  text(d, "hcuk", x0, 152, 30, C_TEXT, C_BG);
-  text(d, "OS", x0 + wn + 2, 152, 30, cAcc, C_BG);
+  const uint16_t C_HCUK_UK = RGB565(239, 59, 77);
+  const uint16_t C_HCUK_OS = RGB565(45, 212, 191);
+  int whc = textW("hc", 30), wuk = textW("uk", 30), wos = textW("OS", 30);
+  int x0 = cx - (whc + wuk + wos + 2) / 2;
+  text(d, "hc", x0, 152, 30, C_TEXT, C_BG);
+  text(d, "uk", x0 + whc, 152, 30, C_HCUK_UK, C_BG);
+  text(d, "OS", x0 + whc + wuk + 2, 152, 30, C_HCUK_OS, C_BG);
   text(d, "hcukOS " HCUKOS_CYD_VERSION, cx, 196, 12, C_DIM, C_BG, Align::TopCenter);
   text(d, "STARTING UP", cx, 216, 9, C_DIM, C_BG, Align::TopCenter);
 }
@@ -949,6 +955,7 @@ static void logShare(const String &shares, const String &khashes, const String &
 
 void esp32_2432S028R_MinerScreen(unsigned long mElapsed)
 {
+  if (hcukLcdAlertActive()) return;
   if (restorePage > 0 && restorePage < currentDisplayDriver->num_cyclic_screens)
   {
     // First tick after boot: go straight to the page that was showing before.
@@ -1032,6 +1039,7 @@ void esp32_2432S028R_MarketScreen(unsigned long mElapsed)
 
 void esp32_2432S028R_ClockScreen(unsigned long mElapsed)
 {
+  if (hcukLcdAlertActive()) return;
   clock_data data = getClockData(mElapsed);
   uiLive = true;
   ensureChrome(SCR_CLOCK);
@@ -1197,8 +1205,49 @@ enum TouchAction
   TA_NEXT,
   TA_PREV,
   TA_BACKLIGHT,
-  TA_ACCENT
+  TA_ACCENT,
+  TA_DISMISS_ALERT
 };
+static bool s_alertDrawn = false;
+
+static void paintHcukAlert(TFT_eSPI &d, const HcukLcdAlert &al)
+{
+  clearScreen(d);
+  const uint16_t C_HCUK_UK = RGB565(239, 59, 77);
+  const uint16_t C_HCUK_OS = RGB565(45, 212, 191);
+  const uint16_t borderCol = al.isBlock ? RGB565(247, 147, 26) : RGB565(251, 191, 36);
+  const uint16_t badgeBg = mix565(C_PANEL, borderCol, 52);
+
+  d.drawRoundRect(6, 6, SCR_W - 12, SCR_H - 12, 12, borderCol);
+  d.drawRoundRect(7, 7, SCR_W - 14, SCR_H - 14, 11, borderCol);
+
+  int whc = textW("hc", 16), wuk = textW("uk", 16), wos = textW("OS", 16);
+  int bx = 160 - (whc + wuk + wos + 1) / 2;
+  text(d, "hc", bx, 18, 16, C_TEXT, C_BG);
+  text(d, "uk", bx + whc, 18, 16, C_HCUK_UK, C_BG);
+  text(d, "OS", bx + whc + wuk + 1, 18, 16, C_HCUK_OS, C_BG);
+
+  const char *title = al.isBlock ? "POSSIBLE BLOCK FOUND!" : "NEW ALL-TIME BEST SHARE!";
+  d.fillSmoothRoundRect(24, 46, SCR_W - 48, 28, 10, badgeBg, C_BG);
+  text(d, title, 160, 53, 13, borderCol, badgeBg, Align::TopCenter);
+
+  char diffBuf[32];
+  if (al.diff >= 1e9) snprintf(diffBuf, sizeof(diffBuf), "%.2f G", al.diff / 1e9);
+  else if (al.diff >= 1e6) snprintf(diffBuf, sizeof(diffBuf), "%.2f M", al.diff / 1e6);
+  else if (al.diff >= 1e3) snprintf(diffBuf, sizeof(diffBuf), "%.2f K", al.diff / 1e3);
+  else if (al.diff >= 1.0) snprintf(diffBuf, sizeof(diffBuf), "%.2f", al.diff);
+  else snprintf(diffBuf, sizeof(diffBuf), "%.5f", al.diff);
+
+  text(d, "DIFFICULTY", 160, 88, 10, C_DIM, C_BG, Align::TopCenter);
+  text(d, diffBuf, 160, 106, 36, C_TEXT, C_BG, Align::TopCenter);
+
+  if (al.pool[0])
+    text(d, al.pool, 160, 158, 12, C_HCUK_OS, C_BG, Align::TopCenter);
+
+  d.fillSmoothRoundRect(56, 192, SCR_W - 112, 28, 12, C_PANEL, C_BG);
+  d.drawRoundRect(56, 192, SCR_W - 112, 28, 12, C_HCUK_OS);
+  text(d, "TAP SCREEN TO DISMISS", 160, 200, 11, C_TEXT, C_PANEL, Align::TopCenter);
+}
 static volatile int pendingTouch = TA_NONE;
 
 static void touchTask(void *)
@@ -1214,7 +1263,9 @@ static void touchTask(void *)
       if (++downCount == 2 && !wasDown) // two consecutive samples: real press, act once per touch
       {
         wasDown = true;
-        if (ledcRead(0) == 0)
+        if (hcukLcdAlertActive())
+          pendingTouch = TA_DISMISS_ALERT; // CYD-06: any screen tap dismisses the alert
+        else if (ledcRead(0) == 0)
           pendingTouch = TA_BACKLIGHT; // dark: any touch turns the backlight back on
         else if (t_y < HDR_H + 4 && t_x > 235)
           pendingTouch = TA_BACKLIGHT; // top-right: backlight on/off
@@ -1244,6 +1295,17 @@ void esp32_2432S028R_DoLedStuff(unsigned long frame)
   {
   case TA_BACKLIGHT:
     esp32_2432S028R_AlternateScreenState();
+    break;
+  case TA_DISMISS_ALERT:
+    hcukDismissLcdAlert();
+    s_alertDrawn = false;
+    if (uiLive)
+    {
+      int sc = currentDisplayDriver->current_cyclic_screen;
+      uiScreen = -1;
+      ensureChrome(sc);
+      repaintCached(sc);
+    }
     break;
   case TA_ACCENT:
     setAccent(accentIdx + 1);
@@ -1289,6 +1351,33 @@ void esp32_2432S028R_DoLedStuff(unsigned long frame)
 #endif
     tft.invertDisplay(panelInverted);
   }
+  // CYD-06: Wake screen (even from Quiet Hours / sleep) and show LCD alert immediately
+  {
+    HcukLcdAlert al;
+    if (hcukGetLcdAlert(al) && al.active)
+    {
+      if (!s_alertDrawn)
+      {
+        const int full = constrain(Settings.Brightness, 1, 255);
+        ledcWrite(0, full);
+        noteScreenActivity();
+        paintHcukAlert(out(), al);
+        s_alertDrawn = true;
+      }
+    }
+    else if (s_alertDrawn)
+    {
+      s_alertDrawn = false;
+      if (uiLive)
+      {
+        int sc = currentDisplayDriver->current_cyclic_screen;
+        uiScreen = -1;
+        ensureChrome(sc);
+        repaintCached(sc);
+      }
+    }
+  }
+
   if (uiLive)
     saveUiPrefs();
 

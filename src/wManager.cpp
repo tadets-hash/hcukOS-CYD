@@ -176,6 +176,7 @@ void init_WifiManager()
 #endif
     // Explicitly set WiFi mode
     WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false); // hcukOS beta.4: disable modem sleep to eliminate Stratum/Web jitter
 
     if (!nvMem.loadConfig(&Settings))
     {
