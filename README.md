@@ -116,12 +116,14 @@ A huge, warm thank-you to **[BitMaker-hub](https://github.com/BitMaker-hub)** fo
 
 An equally warm thank-you to **[HenrysCat](https://github.com/HenrysCat)** for [NerdMiner-Modded](https://github.com/HenrysCat/NerdMiner-Modded), the direct foundation of this build. Thank you for the pipelined hardware SHA-256 mining code, the CYD support, and all the care that went into it.
 
+Thank you also to **[zotas238](https://github.com/zotas238)** for [NerdMiner-UARTurbo](https://github.com/zotas238/NerdMiner-UARTurbo) (MIT), whose ESP32-S3 batched hardware SHA-256d + 128-bit PIE transfer technique inspired the S3 hardware hashing path in v0.1.0-beta.5.
+
 Thank you also to **Valerio Vaccaro**, whose [HAN Miner](https://github.com/valerio-vaccaro/HAN) started this line of firmware, and to everyone who has contributed to NerdMiner, NerdMiner-Modded, and HAN. We are grateful to **Bodmer** and the contributors to [TFT_eSPI](https://github.com/Bodmer/TFT_eSPI), to **shufps** and the **NerdOS** contributors whose work informs the hcukOS interface, and to all the other open-source contributors whose code and libraries are part of this firmware.
 
 hcukOS is an independent community project and is not affiliated with or endorsed by these projects or by any hardware manufacturer. Product names belong to their respective owners.
 
 ## Licence
 
-hcukOS CYD / ESP32 is distributed under the upstream **MIT licence**. The original [LICENSE](LICENSE) and all upstream copyright notices are preserved, including those of Bitmaker (2023), HenrysCat (2026), and Valerio Vaccaro's HAN Miner (2022). Bundled third-party libraries retain their own licences. The complete source for each release is available at its release tag.
+hcukOS CYD / ESP32 is distributed under the upstream **MIT licence**. The original [LICENSE](LICENSE) and all upstream copyright notices are preserved, including those of Bitmaker (2023), HenrysCat (2026), zotas238 / NerdMiner-UARTurbo (2026), and Valerio Vaccaro's HAN Miner (2022). Bundled third-party libraries retain their own licences. The complete source for each release is available at its release tag.
 
 Designed, directed, and hardware-tested by @HashChaserUK · Built with Grok Bot

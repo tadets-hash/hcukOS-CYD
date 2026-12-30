@@ -124,6 +124,9 @@ struct MinerStatus
 {
   float hashrateKHs;    // last 10 s
   float avgHashrateKHs; // since boot
+  float core0SwKHs;     // last 10 s: Core 0 software miner
+  float core1HwKHs;     // last 10 s: Core 1 hardware SHA miner
+  const char *hwShaMode;// active HW SHA loop label
   uint32_t accepted;    // shares the pool accepted since boot
   uint32_t rejected;    // ...and refused
   bool subscribed;      // connected and subscribed to the pool
@@ -144,7 +147,7 @@ String printLocalTime(void);
 
 void resetStat();
 void updateBestDiff(double diff); // keep the best hash difficulty seen (any core)
-void addHashes(uint32_t n);        // stratum task: hashes the miners report
+void addHashes(uint32_t n, bool isSw = false); // stratum task: hashes the miners report
 uint64_t getTotalHashes();         // since the saved stats began; any task
 double getBestDiff();
 void resetBestDiff();

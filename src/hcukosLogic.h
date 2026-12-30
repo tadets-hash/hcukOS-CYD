@@ -1,5 +1,5 @@
 #pragma once
-// hcukOS CYD/ESP32 v0.1.0-beta.4 pure logic helpers (host-testable in pio test -e native).
+// hcukOS CYD/ESP32 v0.1.0-beta.5 pure logic helpers (host-testable in pio test -e native).
 // Designed, directed, and hardware-tested by @HashChaserUK · Built with Grok Bot
 #include <stdint.h>
 #include <stddef.h>
@@ -8,13 +8,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define HCUKOS_CYD_VERSION "v0.1.0-beta.4"
+#define HCUKOS_CYD_VERSION "v0.1.0-beta.5"
 #if defined(ESP32_S3_HEADLESS) || defined(CONFIG_IDF_TARGET_ESP32S3)
-#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.4 (ESP32-S3)"
+#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.5 (ESP32-S3)"
 #elif defined(ESP32_WROOM_HEADLESS) || defined(NO_DISPLAY)
-#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.4 (ESP32)"
+#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.5 (ESP32)"
 #else
-#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.4 (CYD)"
+#define HCUKOS_STRATUM_UA "hcukOS/0.1.0-beta.5 (CYD)"
 #endif
 #define HCUKOS_GITHUB_REPO "tadets-hash/hcukOS-CYD"
 #define HCUKOS_CREDIT "Designed, directed, and hardware-tested by @HashChaserUK \xC2\xB7 Built with Grok Bot"
@@ -147,7 +147,7 @@ static inline void hcukFormatStratumWorker(const char *wallet, const char *devic
 
 // -------------------------------------------- Full Semver Comparison ------
 // Compares full semver strings including optional leading 'v' and pre-release
-// identifiers (e.g. v0.1.0-beta.4 < v0.1.0-beta.5 < v0.1.0-rc.1 < v0.1.0).
+// identifiers (e.g. v0.1.0-beta.5 < v0.1.0-beta.5 < v0.1.0-rc.1 < v0.1.0).
 // Returns >0 if a > b, <0 if a < b, 0 if equal.
 static inline int hcukComparePreId(const char *a, size_t alen, const char *b, size_t blen)
 {

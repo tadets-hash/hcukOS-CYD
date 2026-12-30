@@ -507,7 +507,7 @@ static void test_hcukos_stratum_user_agent()
   client.toRead.push_back("{\"id\":1,\"result\":[[[\"mining.notify\",\"deadbeef\"]],\"01020304\",4],\"error\":null}");
   mining_subscribe sub = init_mining_subscribe();
   TEST_ASSERT_TRUE(tx_mining_subscribe(client, sub));
-  TEST_ASSERT_NOT_NULL_MESSAGE(strstr(client.sent.c_str(), "\"hcukOS/0.1.0-beta.4 (CYD)\""), client.sent.c_str());
+  TEST_ASSERT_NOT_NULL_MESSAGE(strstr(client.sent.c_str(), "\"hcukOS/0.1.0-beta.5 (CYD)\""), client.sent.c_str());
   TEST_ASSERT_NULL_MESSAGE(strstr(client.sent.c_str(), "NerdMinerV2"), client.sent.c_str());
 }
 
@@ -695,6 +695,172 @@ static void test_hcukos_beta4_config_round_trip()
   TEST_ASSERT_TRUE(loaded.lowOverheadMining);
 }
 
+
+// Host-side simulation of the ESP32-S3 SHA peripheral register model to verify
+// the exact 128-nonce batched Phase A / Phase B logic, candidate detection,
+// 131,072-nonce known-answer test, and runtime spot-check mismatch fallback.
+struct SimS3Sha
+{
+  uint32_t text[16];
+  uint32_t h[8];
+  bool injectFault = false;
+
+  static inline uint32_t rotr(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
+  static void compress(uint32_t st[8], const uint8_t blk[64])
+  {
+    static const uint32_t K[64] = {
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+    uint32_t w[64];
+    for (int i = 0; i < 16; ++i)
+      w[i] = ((uint32_t)blk[4 * i] << 24) | ((uint32_t)blk[4 * i + 1] << 16) | ((uint32_t)blk[4 * i + 2] << 8) | blk[4 * i + 3];
+    for (int i = 16; i < 64; ++i)
+    {
+      const uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+      const uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = st[0], b = st[1], c = st[2], d = st[3], e = st[4], f = st[5], g = st[6], hh = st[7];
+    for (int i = 0; i < 64; ++i)
+    {
+      const uint32_t t1 = hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i];
+      const uint32_t t2 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+      hh = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+    }
+    st[0] += a; st[1] += b; st[2] += c; st[3] += d; st[4] += e; st[5] += f; st[6] += g; st[7] += hh;
+  }
+
+  void runBlock(bool isStart)
+  {
+    static const uint32_t IV[8] = {
+      0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    uint32_t st[8];
+    if (isStart) memcpy(st, IV, sizeof(st));
+    else
+    {
+      const uint8_t *hb = (const uint8_t *)h;
+      for (int i = 0; i < 8; ++i)
+        st[i] = ((uint32_t)hb[4 * i] << 24) | ((uint32_t)hb[4 * i + 1] << 16) | ((uint32_t)hb[4 * i + 2] << 8) | hb[4 * i + 3];
+    }
+    compress(st, (const uint8_t *)text);
+    uint8_t *hb = (uint8_t *)h;
+    for (int i = 0; i < 8; ++i)
+    {
+      hb[4 * i] = (uint8_t)(st[i] >> 24);
+      hb[4 * i + 1] = (uint8_t)(st[i] >> 16);
+      hb[4 * i + 2] = (uint8_t)(st[i] >> 8);
+      hb[4 * i + 3] = (uint8_t)(st[i]);
+    }
+    if (injectFault) h[7] ^= 0x12345678;
+  }
+};
+
+static uint32_t sim_s3_batch_mine(SimS3Sha &hw, const uint32_t mid[8], const uint32_t tail[3],
+                                  uint32_t nonce, uint32_t count,
+                                  uint32_t *cands, uint32_t max_cands, uint32_t *n_cands,
+                                  uint32_t *spot_digest_out)
+{
+  uint32_t h1[128][8];
+  if (count > 128) count = 128;
+  hw.text[0] = tail[0];
+  hw.text[1] = tail[1];
+  hw.text[2] = tail[2];
+  hw.text[3] = nonce;
+  hw.text[4] = 0x00000080;
+  for (int k = 5; k < 15; ++k) hw.text[k] = 0;
+  hw.text[15] = 0x80020000;
+
+  for (uint32_t i = 0; i < count; ++i)
+  {
+    memcpy(hw.h, mid, 32);
+    hw.runBlock(false); // CONTINUE (latches text before next nonce write)
+    hw.text[3] = nonce + i + 1;
+    memcpy(h1[i], hw.h, 32);
+  }
+
+  memcpy(hw.text, h1[0], 32);
+  hw.text[8] = 0x00000080;
+  hw.text[15] = 0x00010000;
+  uint32_t found = 0;
+  for (uint32_t i = 0; i < count; ++i)
+  {
+    hw.runBlock(true); // START (latches text before next digest write)
+    if (i + 1 < count) memcpy(hw.text, h1[i + 1], 32);
+    if ((hw.h[7] >> 16) == 0 && found < max_cands)
+      cands[found++] = nonce + i;
+  }
+  if (spot_digest_out) memcpy(spot_digest_out, hw.h, 32);
+  *n_cands = found;
+  return count;
+}
+
+static void test_s3_batched_sha_logic()
+{
+  static const uint32_t expected[] = {0x642c, 0x66ce, 0x731b, 0x7697, 0x1478f};
+  const uint32_t first = 0x1000, last = first + 131072;
+  uint8_t hdr[80];
+  for (int i = 0; i < 80; ++i) hdr[i] = (uint8_t)(i * 37 + 11);
+
+  SimS3Sha hw{};
+  memcpy(hw.text, hdr, 64);
+  hw.runBlock(true);
+  uint32_t mid[8];
+  memcpy(mid, hw.h, 32);
+
+  // 1. Exact 32-byte spot-check across batch lengths 1, 17, 128
+  const uint32_t lens[] = {1, 17, 128, 128};
+  uint32_t tn = first;
+  for (size_t i = 0; i < 4; ++i)
+  {
+    uint32_t cands[16], nc = 0, hwDig[8];
+    uint32_t done = sim_s3_batch_mine(hw, mid, (const uint32_t *)(hdr + 64), tn, lens[i], cands, 16, &nc, hwDig);
+    TEST_ASSERT_EQUAL_UINT32(lens[i], done);
+    uint8_t swHdr[80], swDig[32];
+    memcpy(swHdr, hdr, 80);
+    uint32_t lastN = tn + done - 1;
+    memcpy(swHdr + 76, &lastN, 4);
+    hostSha256d(swHdr, 80, swDig);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(swDig, (const uint8_t *)hwDig, 32);
+    tn += done;
+  }
+
+  // 2. Full 131,072-nonce known-answer candidate test (same vectors as s3_pl_selftest)
+  size_t found = 0;
+  uint32_t n = first;
+  while (n != last)
+  {
+    uint32_t want = last - n;
+    if (want > 128) want = 128;
+    uint32_t cands[16], nc = 0;
+    n += sim_s3_batch_mine(hw, mid, (const uint32_t *)(hdr + 64), n, want, cands, 16, &nc, nullptr);
+    for (uint32_t c = 0; c < nc; ++c)
+    {
+      TEST_ASSERT_LESS_THAN_UINT32(5, (uint32_t)found);
+      TEST_ASSERT_EQUAL_UINT32(expected[found], cands[c]);
+      found++;
+    }
+  }
+  TEST_ASSERT_EQUAL_UINT32(5, (uint32_t)found);
+
+  // 3. Fault injection triggers runtime spot-check mismatch (proves fallback trigger works)
+  hw.injectFault = true;
+  uint32_t cands[16], nc = 0, hwDig[8];
+  sim_s3_batch_mine(hw, mid, (const uint32_t *)(hdr + 64), first, 128, cands, 16, &nc, hwDig);
+  uint8_t swHdr[80], swDig[32];
+  memcpy(swHdr, hdr, 80);
+  uint32_t lastN = first + 127;
+  memcpy(swHdr + 76, &lastN, 4);
+  hostSha256d(swHdr, 80, swDig);
+  TEST_ASSERT_TRUE(memcmp(hwDig, swDig, 32) != 0);
+}
+
 int main(int, char **)
 {
   UNITY_BEGIN();
@@ -727,6 +893,7 @@ int main(int, char **)
   RUN_TEST(test_hcukos_config_clamps_bad_values);
   RUN_TEST(test_hcukos_suggest_difficulty_payload);
   RUN_TEST(test_hcukos_stratum_user_agent);
+  RUN_TEST(test_s3_batched_sha_logic);
   RUN_TEST(test_hcukos_daily_ring_and_rolling);
   RUN_TEST(test_hcukos_stepped_highlight_rule);
   RUN_TEST(test_hcukos_quiet_hours_window);

@@ -334,6 +334,9 @@ void fillMinerStatusJson(JsonDocument &doc)
   doc["state"] = mMonitor.NerdStatus == NM_hashing ? "mining" : mMonitor.NerdStatus == NM_Connecting ? "connecting" : "starting";
   doc["hashrate_khs"] = round(m.hashrateKHs * 10.0) / 10.0;
   doc["hashrate_avg_khs"] = round(m.avgHashrateKHs * 10.0) / 10.0; // since boot
+  doc["core0_sw_khs"] = round(m.core0SwKHs * 10.0) / 10.0;
+  doc["core1_hw_khs"] = round(m.core1HwKHs * 10.0) / 10.0;
+  doc["hw_sha_mode"] = m.hwShaMode ? m.hwShaMode : "hw";
   doc["total_mhashes"] = (uint32_t)(getTotalHashes() / 1000000); // also kept across restarts when stats are saved
   doc["mining_time_s"] = (uint32_t)upTime;
   doc["templates"] = templates;

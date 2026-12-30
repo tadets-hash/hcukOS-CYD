@@ -159,7 +159,7 @@ const HTML_BODY = `
   <header class="top">
     <div class="hdr-l">
       <span class="pill" id="pLive"><span class="dot" id="liveDot"></span><span id="liveTxt">Connecting</span></span>
-      <span class="pill pu" id="pVer">v0.1.0-beta.4</span>
+      <span class="pill pu" id="pVer">v0.1.0-beta.5</span>
     </div>
     <div class="hdr-c">
       <span class="logo">&#8383;</span>
@@ -520,6 +520,15 @@ const HTML_BODY = `
 
   <!-- SYSTEM -->
   <section class="pane" id="pane-sys">
+    <div class="card ac-tl">
+      <div class="ch"><span class="ct">Per-Core <b>Hashrate</b></span><span class="pill tl" id="sHwMode">--</span></div>
+      <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:0">
+        <div class="kpi"><div class="sl">Core 1 &middot; HW SHA</div><div class="kv" id="sCore1">--</div><div class="ks">Dedicated hardware SHA loop</div></div>
+        <div class="kpi"><div class="sl">Core 0 &middot; SW SHA</div><div class="kv" id="sCore0">--</div><div class="ks">Software miner + Wi-Fi / Web</div></div>
+        <div class="kpi"><div class="sl">Combined (10 s)</div><div class="kv" id="sCoreTot">--</div><div class="ks">Live total hashrate</div></div>
+      </div>
+    </div>
+
     <div id="sysAuthCard" class="card ac-or hide">
       <div class="ch"><span class="ct">Unlock <b>System Settings</b></span></div>
       <p style="margin:0 0 10px">Sign in with user <code>admin</code> and your web password to access System settings, Backup/Restore, and OTA updates.</p>
@@ -669,7 +678,7 @@ const HTML_BODY = `
         <div class="ch"><span class="ct">OTA Firmware <b>Update</b> &amp; Power</span><span class="pill gn" id="otaPill">Dual-OTA</span></div>
         <div style="padding:10px 12px;border-radius:10px;background:var(--card2);border:1px solid var(--bd);margin-bottom:11px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <div><div class="tl">GitHub Update Checker</div><div class="ts" id="updCur">Installed: hcukOS v0.1.0-beta.4</div></div>
+            <div><div class="tl">GitHub Update Checker</div><div class="ts" id="updCur">Installed: hcukOS v0.1.0-beta.5</div></div>
             <div style="display:flex;align-items:center;gap:10px">
               <label style="font-size:11.5px;color:var(--mut);display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" class="chk" id="cIncPre" checked> Pre-releases</label>
               <button class="btn sec sm" type="button" id="btnChkUpd" onclick="checkUpdates()">Check for Updates</button>
@@ -692,7 +701,7 @@ const HTML_BODY = `
     <div class="card">
       <div class="ch"><span class="ct">About &amp; <b>Credits</b></span><span class="pill" id="abInfo">--</span></div>
       <p style="margin:0 0 6px"><span class="wm"><span class="wm-hc">hc</span><span class="wm-uk">uk</span><span class="wm-os">OS</span></span> <b>CYD</b> brings the Tabit-style Set B interface, Primary + Backup pool failover/failback, flash-persisted Best Shares + 365-day daily ring, NTP Quiet Hours, browser-polled Swarm monitoring, Settings Backup/Restore, and Dual-OTA web updates to ESP32 NerdMiner boards.</p>
-      <p style="margin:0 0 6px;color:var(--mut)">Warm shout-outs to <b>BitMaker-hub</b> (NerdMiner_v2) and <b>HenrysCat</b> (NerdMiner-Modded, pipelined HW SHA-256). Upstream MIT license and copyright notices are preserved.</p>
+      <p style="margin:0 0 6px;color:var(--mut)">Warm shout-outs to <b>BitMaker-hub</b> (NerdMiner_v2), <b>HenrysCat</b> (NerdMiner-Modded, pipelined HW SHA-256), and <b>zotas238</b> (NerdMiner-UARTurbo, S3 batched PIE SHA technique). Upstream MIT license and copyright notices are preserved.</p>
       <p style="margin:0"><b>Designed, directed, and hardware-tested by @HashChaserUK &middot; Built with Grok Bot</b></p>
     </div>
   </section>
@@ -922,10 +931,10 @@ function renderStatus(d) {
   document.title = devName + " | " + kh.toFixed(1) + " kH/s";
 
   el("pBoard").textContent = d.board || "ESP32";
-  el("pVer").textContent = d.hcukos || "v0.1.0-beta.4";
+  el("pVer").textContent = d.hcukos || "v0.1.0-beta.5";
   const ipStr = (d.wifi && d.wifi.ip) || "";
   el("hdrSub").textContent = ipStr || (d.hostname ? (d.hostname + ".local") : "--");
-  if (el("updCur")) el("updCur").textContent = "Installed: hcukOS " + (d.hcukos || "v0.1.0-beta.4") + " (" + (d.board || "ESP32") + ")";
+  if (el("updCur")) el("updCur").textContent = "Installed: hcukOS " + (d.hcukos || "v0.1.0-beta.5") + " (" + (d.board || "ESP32") + ")";
   if (ipStr && el("swSub") && !el("swSub").value) { const pts = ipStr.split("."); if (pts.length === 4) el("swSub").value = pts.slice(0, 3).join("."); }
   el("abInfo").textContent = (d.board || "ESP32") + " · " + (d.hcukos || "");
 
@@ -936,6 +945,12 @@ function renderStatus(d) {
 
   el("dKh").textContent = kh.toFixed(1);
   el("dAvg").textContent = "Avg since boot: " + (Number(d.hashrate_avg_khs) || 0).toFixed(1) + " kH/s";
+  if (el("sCore1")) {
+    el("sCore1").textContent = (Number(d.core1_hw_khs) || 0).toFixed(1) + " kH/s";
+    el("sCore0").textContent = (Number(d.core0_sw_khs) || 0).toFixed(1) + " kH/s";
+    el("sCoreTot").textContent = kh.toFixed(1) + " kH/s";
+    el("sHwMode").textContent = d.hw_sha_mode || "hw";
+  }
   const isBak = !!(d.pool && d.pool.backup);
   const pb = el("dPoolBadge");
   pb.className = isBak ? "pill or" : "pill gn";
@@ -1372,7 +1387,7 @@ async function checkUpdates() {
   const out = el("updRes"), btn = el("btnChkUpd");
   if (!out) return;
   const repo = (S && S.github_repo) || (CFG && CFG.github_repo) || "tadets-hash/hcukOS-CYD";
-  const curVer = (S && S.hcukos) || "v0.1.0-beta.4";
+  const curVer = (S && S.hcukos) || "v0.1.0-beta.5";
   const incPre = el("cIncPre") ? el("cIncPre").checked : true;
   if (btn) btn.disabled = true;
   out.textContent = "Checking GitHub (" + repo + ")...";

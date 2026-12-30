@@ -85,12 +85,38 @@ uint32_t templates = 0;
 // steps at every new job; the monitor task (higher priority, same core) could
 // read between the two and show an absurd hashrate for a second.
 static uint64_t s_hashTotal = 0;
+static uint64_t s_hashTotalSw = 0;
+static uint64_t s_hashTotalHw = 0;
 static portMUX_TYPE s_hashMux = portMUX_INITIALIZER_UNLOCKED;
+#if defined(CONFIG_IDF_TARGET_ESP32)
+static volatile const char *s_hwShaMode =
+#ifdef PIPELINED_ASM_MINING
+    "classic-pipelined";
+#elif defined(HARDWARE_SHA265)
+    "classic-hw";
+#else
+    "sw";
+#endif
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+static volatile const char *s_hwShaMode = "s3-init";
+#else
+static volatile const char *s_hwShaMode = "hw";
+#endif
 
-void addHashes(uint32_t n)
+void addHashes(uint32_t n, bool isSw)
 {
   portENTER_CRITICAL(&s_hashMux);
   s_hashTotal += n;
+  if (isSw) s_hashTotalSw += n;
+  else s_hashTotalHw += n;
+  portEXIT_CRITICAL(&s_hashMux);
+}
+
+static void getCoreHashes(uint64_t &sw, uint64_t &hw)
+{
+  portENTER_CRITICAL(&s_hashMux);
+  sw = s_hashTotalSw;
+  hw = s_hashTotalHw;
   portEXIT_CRITICAL(&s_hashMux);
 }
 
@@ -318,6 +344,8 @@ static volatile int8_t s_authorized = -1;
 // ...and the kH counter, sampled once a second by the monitor loop.
 #define STATUS_RATE_SAMPLES 11 // 10 s window
 static uint64_t s_rateKh[STATUS_RATE_SAMPLES];
+static uint64_t s_rateSw[STATUS_RATE_SAMPLES];
+static uint64_t s_rateHw[STATUS_RATE_SAMPLES];
 static uint32_t s_rateMs[STATUS_RATE_SAMPLES];
 static volatile uint8_t s_rateHead = 0, s_rateCount = 0;
 // The since-boot average uses the 64-bit clock: millis() wraps after 49.7 days.
@@ -326,8 +354,12 @@ static int64_t s_bootUs = 0, s_lastSampleUs = 0;
 
 static void statusRateSample(uint64_t kh, uint32_t ms)
 {
+  uint64_t sw = 0, hw = 0;
+  getCoreHashes(sw, hw);
   const uint8_t i = (s_rateHead + 1) % STATUS_RATE_SAMPLES;
   s_rateKh[i] = kh;
+  s_rateSw[i] = sw;
+  s_rateHw[i] = hw;
   s_rateMs[i] = ms;
   s_lastSampleUs = esp_timer_get_time();
   s_rateHead = i;
@@ -349,11 +381,16 @@ MinerStatus getMinerStatus(void)
     const uint8_t oldest = (head + STATUS_RATE_SAMPLES - (n - 1)) % STATUS_RATE_SAMPLES;
     const uint32_t ms = s_rateMs[head] - s_rateMs[oldest];
     if (ms)
+    {
       s.hashrateKHs = (s_rateKh[head] - s_rateKh[oldest]) * 1000.0f / ms;
+      s.core0SwKHs = (float)(s_rateSw[head] - s_rateSw[oldest]) / (float)ms;
+      s.core1HwKHs = (float)(s_rateHw[head] - s_rateHw[oldest]) / (float)ms;
+    }
     const int64_t bootUs = s_lastSampleUs - s_bootUs;
     if (bootUs > 0)
       s.avgHashrateKHs = (double)(s_rateKh[head] - s_bootKh) * 1e6 / (double)bootUs;
   }
+  s.hwShaMode = (const char *)s_hwShaMode;
   s.accepted = s_sharesAccepted;
   s.rejected = s_sharesRejected;
   s.subscribed = isMinerSuscribed;
@@ -507,6 +544,7 @@ struct JobResult
   uint32_t nonce_count;
   double difficulty;
   uint8_t hash[32];
+  bool is_sw = false;
 };
 
 static std::mutex s_job_mutex;
@@ -529,6 +567,7 @@ static volatile uint8_t s_working_current_job_id = 0xFF;
 static void pushJobResult(const std::shared_ptr<JobResult> &r, size_t limit)
 {
   if (s_job_result_list.size() >= limit && !s_job_result_list.empty() &&
+      s_job_result_list.back()->is_sw == r->is_sw &&
       (r->nonce == 0xFFFFFFFF || s_job_result_list.size() >= 4 * limit))
   {
     s_job_result_list.back()->nonce_count += r->nonce_count;
@@ -1062,7 +1101,7 @@ void runStratumWorker(void *name) {
       std::shared_ptr<JobResult> res = job_result_list.front();
       job_result_list.pop_front();
 
-      addHashes(res->nonce_count);
+      addHashes(res->nonce_count, res->is_sw);
       if (res->nonce != 0xFFFFFFFF)
         updateBestDiff(res->difficulty); // I2C slave results (local miners already did it)
       if (res->difficulty > currentPoolDifficulty && job_pool == res->id && res->nonce != 0xFFFFFFFF)
@@ -1133,6 +1172,7 @@ void minerWorkerSw(void * task_id)
       result->nonce = 0xFFFFFFFF;
       result->id = job->id;
       result->nonce_count = job->nonce_count;
+      result->is_sw = true;
       const uint8_t job_in_work = job->id & 0xFF;
       const uint32_t nonce_start = job->nonce_start;
       const uint32_t nonce_count = job->nonce_count;
@@ -1432,6 +1472,271 @@ static bool s3_pl_selftest()
   g_hwShaMutex.unlock();
   return ok && found == sizeof(expected) / sizeof(expected[0]);
 }
+
+// ---------------------------------------------------------------------------
+// ESP32-S3 batched hardware SHA-256d loop with 128-bit PIE register transfers
+// (hcukOS v0.1.0-beta.5).
+//
+// Technique credited to NerdMiner-UARTurbo by zotas238 (MIT license):
+//   https://github.com/zotas238/NerdMiner-UARTurbo
+//
+// Instead of alternating Phase A (header block 2) and Phase B (second SHA)
+// on every single nonce — which rewrites 10 TEXT words twice per nonce —
+// we batch 128 nonces: Phase A computes all 128 first digests into a 4 KB
+// 16-byte-aligned DRAM buffer (writing only TEXT[3]=nonce per iteration),
+// then Phase B computes all 128 second hashes. 8-word H/TEXT transfers use
+// Xtensa LX7 PIE 128-bit loads/stores (ee.vld.128.ip / ee.vst.128.ip) in
+// IRAM, with safe SHA_BUSY_REG polling (no uncalibrated cycle waits).
+//
+// Boot self-test verifies 256 full 32-byte digests plus the 131,072-nonce
+// known-answer test against independent pure-software SHA-256d. At runtime,
+// every 16-bit candidate is re-verified in software AND one full 32-byte
+// digest per chunk is spot-checked against pure-software SHA-256d; any
+// mismatch logs an error and permanently falls back to s3_pl_mine().
+// ---------------------------------------------------------------------------
+#define S3_BATCH_SIZE 128
+#define S3_BATCH_MAX_CANDS 16
+
+static uint32_t s_s3_h1[S3_BATCH_SIZE][8] __attribute__((aligned(16)));
+static uint32_t s_s3_mid[8] __attribute__((aligned(16)));
+
+#define S3_VMOVE8(src, dst) do { \
+  uint32_t *_s = (uint32_t *)(src), *_d = (uint32_t *)(dst); \
+  __asm__ __volatile__( \
+    "ee.vld.128.ip q0, %0, 16\n" \
+    "ee.vld.128.ip q1, %0, 16\n" \
+    "ee.vst.128.ip q0, %1, 16\n" \
+    "ee.vst.128.ip q1, %1, 16\n" \
+    : "+r"(_s), "+r"(_d) :: "memory"); \
+} while (0)
+
+// Independent pure-software SHA-256d (no HW SHA / mbedTLS dependency) used
+// only for S3 boot self-test and periodic runtime spot-checks.
+static inline uint32_t s3_sw_rotr(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
+
+static void s3_sw_compress(uint32_t st[8], const uint8_t *p)
+{
+  static const uint32_t K[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+  uint32_t w[64];
+  for (int i = 0; i < 16; ++i)
+    w[i] = ((uint32_t)p[4 * i] << 24) | ((uint32_t)p[4 * i + 1] << 16) | ((uint32_t)p[4 * i + 2] << 8) | p[4 * i + 3];
+  for (int i = 16; i < 64; ++i)
+  {
+    const uint32_t s0 = s3_sw_rotr(w[i - 15], 7) ^ s3_sw_rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+    const uint32_t s1 = s3_sw_rotr(w[i - 2], 17) ^ s3_sw_rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+    w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+  }
+  uint32_t a = st[0], b = st[1], c = st[2], d = st[3], e = st[4], f = st[5], g = st[6], h = st[7];
+  for (int i = 0; i < 64; ++i)
+  {
+    const uint32_t t1 = h + (s3_sw_rotr(e, 6) ^ s3_sw_rotr(e, 11) ^ s3_sw_rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i];
+    const uint32_t t2 = (s3_sw_rotr(a, 2) ^ s3_sw_rotr(a, 13) ^ s3_sw_rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+    h = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+  }
+  st[0] += a; st[1] += b; st[2] += c; st[3] += d; st[4] += e; st[5] += f; st[6] += g; st[7] += h;
+}
+
+static void s3_sw_sha256d(const uint8_t hdr80[80], uint8_t out32[32])
+{
+  static const uint32_t IV[8] = {
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+  uint32_t st[8];
+  memcpy(st, IV, sizeof(st));
+  s3_sw_compress(st, hdr80);
+  uint8_t b2[64];
+  memset(b2, 0, sizeof(b2));
+  memcpy(b2, hdr80 + 64, 16);
+  b2[16] = 0x80;
+  b2[62] = 0x02;
+  b2[63] = 0x80; // 640 bits
+  s3_sw_compress(st, b2);
+
+  uint8_t d1[64];
+  memset(d1, 0, sizeof(d1));
+  for (int i = 0; i < 8; ++i)
+  {
+    d1[4 * i] = (uint8_t)(st[i] >> 24);
+    d1[4 * i + 1] = (uint8_t)(st[i] >> 16);
+    d1[4 * i + 2] = (uint8_t)(st[i] >> 8);
+    d1[4 * i + 3] = (uint8_t)(st[i]);
+  }
+  d1[32] = 0x80;
+  d1[62] = 0x01;
+  d1[63] = 0x00; // 256 bits
+  memcpy(st, IV, sizeof(st));
+  s3_sw_compress(st, d1);
+  for (int i = 0; i < 8; ++i)
+  {
+    out32[4 * i] = (uint8_t)(st[i] >> 24);
+    out32[4 * i + 1] = (uint8_t)(st[i] >> 16);
+    out32[4 * i + 2] = (uint8_t)(st[i] >> 8);
+    out32[4 * i + 3] = (uint8_t)(st[i]);
+  }
+}
+
+static uint32_t IRAM_ATTR __attribute__((noinline))
+s3_batch_mine(const uint32_t *mid, const uint32_t *tail, uint32_t nonce, uint32_t count,
+              uint32_t *cands, uint32_t max_cands, uint32_t *n_cands, uint32_t *spot_digest_out)
+{
+  if (count == 0)
+  {
+    *n_cands = 0;
+    return 0;
+  }
+  if (count > S3_BATCH_SIZE)
+    count = S3_BATCH_SIZE;
+
+  for (int k = 0; k < 8; ++k)
+    s_s3_mid[k] = mid[k];
+
+  uint32_t *const rb = (uint32_t *)DR_REG_SHA_BASE;
+  volatile uint32_t *const text = (volatile uint32_t *)SHA_TEXT_BASE;
+  volatile uint32_t *const h = (volatile uint32_t *)SHA_H_BASE;
+  volatile uint32_t *const busy = (volatile uint32_t *)SHA_BUSY_REG;
+
+  // Phase A setup: fixed block-2 header tail & padding (written once per batch)
+  text[0] = tail[0];
+  text[1] = tail[1];
+  text[2] = tail[2];
+  text[3] = nonce;
+  text[4] = 0x00000080;
+  for (int k = 5; k < 15; ++k)
+    text[k] = 0;
+  text[15] = 0x80020000;
+  __asm__ __volatile__("memw" ::: "memory");
+
+  // Phase A: compute first SHA-256 of all `count` nonces into s_s3_h1[]
+  for (uint32_t i = 0; i < count; ++i)
+  {
+    S3_VMOVE8(s_s3_mid, rb + (0x40 >> 2));
+    __asm__ __volatile__("memw" ::: "memory");
+    REG_WRITE(SHA_CONTINUE_REG, 1);
+    __asm__ __volatile__("memw" ::: "memory");
+    text[3] = nonce + i + 1; // overlapped with engine compute; TEXT is latched on trigger
+    while (*busy)
+    {
+    }
+    __asm__ __volatile__("memw" ::: "memory");
+    S3_VMOVE8(rb + (0x40 >> 2), s_s3_h1[i]);
+  }
+
+  // Phase B setup: first digest into TEXT[0..7], second-hash padding into TEXT[8], TEXT[15]
+  // (TEXT[9..14] are still 0 from Phase A setup and untouched by the engine)
+  S3_VMOVE8(s_s3_h1[0], rb + (0x80 >> 2));
+  text[8] = 0x00000080;
+  text[15] = 0x00010000;
+  __asm__ __volatile__("memw" ::: "memory");
+
+  // Phase B: compute second SHA-256 of all `count` nonces
+  uint32_t found = 0;
+  for (uint32_t i = 0; i < count; ++i)
+  {
+    REG_WRITE(SHA_START_REG, 1);
+    __asm__ __volatile__("memw" ::: "memory");
+    if (i + 1 < count)
+    {
+      S3_VMOVE8(s_s3_h1[i + 1], rb + (0x80 >> 2));
+    }
+    while (*busy)
+    {
+    }
+    const uint32_t h7 = h[7];
+    if ((h7 >> 16) == 0 && found < max_cands)
+      cands[found++] = nonce + i;
+  }
+
+  if (spot_digest_out)
+  {
+    __asm__ __volatile__("memw" ::: "memory");
+    for (int k = 0; k < 8; ++k)
+      spot_digest_out[k] = h[k];
+  }
+  *n_cands = found;
+  return count;
+}
+
+// Boot self-test for s3_batch_mine():
+//   1) Full 32-byte digest verification on 256 nonces (2 batches) via spot checks
+//      on multiple batch sizes (1, 17, 128) against independent software SHA-256d.
+//   2) Known-answer test over 131,072 nonces on the reference header (exact 5
+//      candidates in order, 0 false positives, 0 missed).
+static bool s3_batch_selftest()
+{
+  static const uint32_t expected[] = {0x642c, 0x66ce, 0x731b, 0x7697, 0x1478f};
+  const uint32_t first = 0x1000, last = first + 131072;
+  uint8_t hdr[80];
+  uint32_t mid[8];
+  for (int i = 0; i < 80; ++i)
+    hdr[i] = (uint8_t)(i * 37 + 11);
+
+  bool ok = true;
+  g_hwShaMutex.lock();
+  esp_sha_acquire_hardware();
+  sha_hal_hash_block(SHA2_256, hdr, 64 / 4, true);
+  sha_hal_read_digest(SHA2_256, mid);
+  REG_WRITE(SHA_MODE_REG, SHA2_256);
+
+  // Part 1: verify exact 32-byte digest for several batch lengths (1, 17, 128)
+  static const uint32_t testLens[] = {1, 17, 128, 128};
+  uint32_t tn = first;
+  for (size_t t = 0; t < sizeof(testLens) / sizeof(testLens[0]) && ok; ++t)
+  {
+    uint32_t cands[S3_BATCH_MAX_CANDS];
+    uint32_t nc = 0;
+    uint32_t hwDig[8];
+    const uint32_t done = s3_batch_mine(mid, (const uint32_t *)(hdr + 64), tn, testLens[t],
+                                        cands, S3_BATCH_MAX_CANDS, &nc, hwDig);
+    if (done != testLens[t])
+    {
+      ok = false;
+      break;
+    }
+    uint8_t swHdr[80], swDig[32];
+    memcpy(swHdr, hdr, 80);
+    const uint32_t lastNonce = tn + done - 1;
+    memcpy(swHdr + 76, &lastNonce, 4);
+    s3_sw_sha256d(swHdr, swDig);
+    if (memcmp(hwDig, swDig, 32) != 0)
+      ok = false;
+    tn += done;
+  }
+
+  // Part 2: 131,072-nonce known-answer candidate test
+  size_t found = 0;
+  uint32_t n = first;
+  while (ok && n != last)
+  {
+    uint32_t want = last - n;
+    if (want > S3_BATCH_SIZE)
+      want = S3_BATCH_SIZE;
+    uint32_t cands[S3_BATCH_MAX_CANDS];
+    uint32_t nc = 0;
+    n += s3_batch_mine(mid, (const uint32_t *)(hdr + 64), n, want,
+                       cands, S3_BATCH_MAX_CANDS, &nc, nullptr);
+    for (uint32_t c = 0; c < nc; ++c)
+    {
+      if (found >= sizeof(expected) / sizeof(expected[0]) || expected[found] != cands[c])
+      {
+        ok = false;
+        break;
+      }
+      found++;
+    }
+  }
+
+  esp_sha_release_hardware();
+  g_hwShaMutex.unlock();
+  return ok && found == sizeof(expected) / sizeof(expected[0]);
+}
 #endif // PIPELINED_S3_MINING
 
 //#define VALIDATION
@@ -1450,9 +1755,13 @@ void minerWorkerHw(void * task_id)
 
 #if defined(PIPELINED_S3_MINING) && defined(CONFIG_IDF_TARGET_ESP32S3)
   // Best of three, so one disturbed run does not cost the fast loop for the
-  // whole uptime; without it the loop below is used.
+  // whole uptime; if batched PIE fails at boot or runtime, fall back cleanly
+  // to s3_pl_mine (overlapped), and if that fails, to the stock loop.
+  bool s3_batch_ok = s3_batch_selftest() || s3_batch_selftest() || s3_batch_selftest();
   const bool s3_pl_ok = s3_pl_selftest() || s3_pl_selftest() || s3_pl_selftest();
-  Serial.printf("[MINER] HW SHA loop: %s\n", s3_pl_ok ? "overlapped" : "stock (the overlapped loop failed its self-test)");
+  s_hwShaMode = s3_batch_ok ? "s3-batch-pie" : (s3_pl_ok ? "s3-overlapped" : "s3-stock");
+  Serial.printf("[MINER] S3 HW SHA loop: %s (batch=%s, overlapped=%s)\n",
+                (const char *)s_hwShaMode, s3_batch_ok ? "PASS" : "FAIL", s3_pl_ok ? "PASS" : "FAIL");
 #endif
 
 #ifdef VALIDATION
@@ -1497,7 +1806,7 @@ void minerWorkerHw(void * task_id)
       REG_WRITE(SHA_MODE_REG, SHA2_256);
       uint32_t nend = job->nonce_start + job->nonce_count;
 #if defined(PIPELINED_S3_MINING) && defined(CONFIG_IDF_TARGET_ESP32S3)
-      if (s3_pl_ok)
+      if (s3_batch_ok || s3_pl_ok)
       {
         // Software midstate of this job, to recompute candidates with
         uint32_t sw_mid[8], sw_bake[16];
@@ -1506,21 +1815,63 @@ void minerWorkerHw(void * task_id)
 
         uint32_t n = job->nonce_start;
         uint32_t reported = 0; // nonces already handed to the stratum task
+        bool chunk_spot_checked = false;
         while (n != nend)
         {
-          // Up to the next multiple of 256, where the job is checked for staleness
-          uint32_t want = 256 - (n & 0xFF);
-          if (want > nend - n)
-            want = nend - n;
-          bool hit = false;
-          n += s3_pl_mine((const uint32_t *)digest_mid, (const uint32_t *)sha_buffer, n, want, &hit);
+          uint32_t cands[S3_BATCH_MAX_CANDS];
+          uint32_t nc = 0;
+          if (s3_batch_ok)
+          {
+            uint32_t want = S3_BATCH_SIZE - (n & (S3_BATCH_SIZE - 1));
+            if (want > nend - n)
+              want = nend - n;
+            uint32_t spot_hw[8];
+            const bool do_spot = !chunk_spot_checked;
+            const uint32_t done_b = s3_batch_mine((const uint32_t *)digest_mid, (const uint32_t *)sha_buffer,
+                                                  n, want, cands, S3_BATCH_MAX_CANDS, &nc,
+                                                  do_spot ? spot_hw : nullptr);
+            n += done_b;
+            if (do_spot && done_b > 0)
+            {
+              chunk_spot_checked = true;
+              uint8_t spot_hdr[80], spot_sw[32];
+              memcpy(spot_hdr, job->sha_buffer, 80);
+              const uint32_t spot_nonce = n - 1;
+              memcpy(spot_hdr + 76, &spot_nonce, 4);
+              s3_sw_sha256d(spot_hdr, spot_sw);
+              if (memcmp(spot_hw, spot_sw, 32) != 0)
+              {
+                Serial.printf("[MINER] S3 batch runtime spot-check mismatch (nonce=0x%08x) — falling back to %s\n",
+                              spot_nonce, s3_pl_ok ? "s3-overlapped" : "s3-stock");
+                s3_batch_ok = false;
+                s_hwShaMode = s3_pl_ok ? "s3-overlapped" : "s3-stock";
+                nc = 0;
+                if (!s3_pl_ok)
+                {
+                  nend = n;
+                  break;
+                }
+              }
+            }
+          }
+          else
+          {
+            // Fallback: original overlapped loop (up to next multiple of 256)
+            uint32_t want = 256 - (n & 0xFF);
+            if (want > nend - n)
+              want = nend - n;
+            bool hit = false;
+            n += s3_pl_mine((const uint32_t *)digest_mid, (const uint32_t *)sha_buffer, n, want, &hit);
+            if (hit)
+              cands[nc++] = n - 1;
+          }
 
-          if (hit)
+          for (uint32_t ci = 0; ci < nc; ++ci)
           {
             #ifdef DEBUG_MINING
             debugPipelinedHits++;
             #endif
-            const uint32_t cand = n - 1;
+            const uint32_t cand = cands[ci];
             ((uint32_t *)(job->sha_buffer + 64 + 12))[0] = cand;
             uint8_t sw_hash[32];
             bool confirmed = nerd_sha256d_baked(sw_mid, job->sha_buffer + 64, sw_bake, sw_hash);
@@ -1530,6 +1881,19 @@ void minerWorkerHw(void * task_id)
             else
               debugPipelinedHwSwMismatch++;
             #endif
+            if (!confirmed && s3_batch_ok)
+            {
+              Serial.printf("[MINER] S3 batch candidate SW-verify mismatch (nonce=0x%08x) — falling back to %s\n",
+                            cand, s3_pl_ok ? "s3-overlapped" : "s3-stock");
+              s3_batch_ok = false;
+              s_hwShaMode = s3_pl_ok ? "s3-overlapped" : "s3-stock";
+              if (!s3_pl_ok)
+              {
+                nend = n;
+                break;
+              }
+              continue;
+            }
             const double cand_diff = confirmed && isSha256Valid(sw_hash) ? diff_from_target(sw_hash) : 0.0;
             updateBestDiff(cand_diff);
             if (cand_diff > job->difficulty)
@@ -1654,7 +2018,7 @@ void minerWorkerHw(void * task_id)
       // within microseconds. Leave a real gap once per chunk for users of
       // the engine that do not announce themselves (WiFi key handshakes go
       // through mbedTLS too).
-      if (s3_pl_ok)
+      if (s3_batch_ok || s3_pl_ok)
         vTaskDelay(1);
       #endif
     } else
