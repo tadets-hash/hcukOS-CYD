@@ -84,15 +84,15 @@ The System page and other configuration pages require a web login. The default u
 
 From v0.1.0-beta.4, open **System > OTA Firmware Update & Power**, tick **Pre-releases** if you want beta versions (it is ticked by default), and click **Check for Updates**. Download the offered app-update file and upload it in the same section. Devices on beta.3 or earlier should install beta.4 manually using the steps above.
 
-## Expected hashrate
+## Measured hashrate (v0.1.0-beta.4)
 
-**These figures are estimates and still need to be confirmed on real hardware.**
+Measured on hardware running v0.1.0-beta.4:
 
-| Board | Estimated hashrate |
-| --- | --- |
-| CYD 2-USB | About 1.00–1.035 MH/s (previously about 944 kH/s on average) |
-| Classic ESP32 headless | About 1.015–1.045 MH/s |
-| ESP32-S3 headless | About 670–710 kH/s (previously about 565 kH/s) |
+| Board | Measured hashrate | Notes |
+| --- | --- | --- |
+| CYD 2-USB (2.8-inch) | ~0.99–1.02 MH/s | Classic ESP32 pipelined hardware SHA + Core 0 SW miner |
+| Classic ESP32 headless | ~1.00 MH/s | Classic ESP32 pipelined hardware SHA + Core 0 SW miner |
+| ESP32-S3 headless | ~355–365 kH/s | Hardware-limited S3 SHA engine and APB bus (comparable to stock NerdMiner ~355 kH/s) |
 
 ## Known limitations
 
