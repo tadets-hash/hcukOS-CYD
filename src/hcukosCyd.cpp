@@ -14,6 +14,7 @@
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <time.h>
+#include <esp_timer.h>
 #include <mutex>
 #include "drivers/storage/storage.h"
 #include "drivers/storage/nvMemory.h"
@@ -38,6 +39,285 @@ static void scheduleReboot(uint32_t delayMs, bool doSaveStats = true)
   s_rebootSaveStats = doSaveStats;
   s_rebootAt = millis() + delayMs;
   if (s_rebootAt == 0) s_rebootAt = 1;
+}
+
+
+// beta.6 forward declarations (helpers defined further down)
+static bool hcukAuth(WebServer &s);
+static bool hcukSameOrigin(WebServer &s);
+static void sendJson(WebServer &s, int code, const String &json, bool cors = false);
+static void appendJsonEscaped(String &dst, const char *src);
+
+// ------------------------------------------------ beta.6: Auto Restart, pool presets, header logo --
+// Auto Restart every N hours of uptime (0 = off, default). Stored in its own NVS namespace so the
+// existing settings file layout is untouched. Best shares, the daily ring and stats are saved by the
+// scheduled-reboot path before ESP.restart().
+static const uint16_t HCUK_AUTORESTART_MAX_H = 5000;
+static uint16_t s_autoRestartH = 0;
+static bool s_autoRestartLoaded = false;
+
+static uint16_t autoRestartHours()
+{
+  if (!s_autoRestartLoaded)
+  {
+    Preferences p;
+    if (p.begin("hcuk_b6", true)) { s_autoRestartH = p.getUShort("arh", 0); p.end(); }
+    if (s_autoRestartH > HCUK_AUTORESTART_MAX_H) s_autoRestartH = 0;
+    s_autoRestartLoaded = true;
+  }
+  return s_autoRestartH;
+}
+
+static bool setAutoRestartHours(int h)
+{
+  if (h < 0 || h > HCUK_AUTORESTART_MAX_H) return false;
+  Preferences p;
+  if (!p.begin("hcuk_b6", false)) return false;
+  const bool ok = p.putUShort("arh", (uint16_t)h) > 0 || h == 0;
+  if (h == 0) p.putUShort("arh", 0);
+  p.end();
+  s_autoRestartH = (uint16_t)h;
+  s_autoRestartLoaded = true;
+  return ok;
+}
+
+static bool autoRestartDue(uint16_t hours, int64_t uptimeS)
+{
+  return hours > 0 && uptimeS >= (int64_t)hours * 3600;
+}
+
+// 8 pool presets (rc8 parity). JSON array in NVS. Pool details only: name, url, port. Never wallet / worker.
+static const char *HCUK_PRESETS_DEFAULT =
+    "[{\"name\":\"hcukPOOL BTC\",\"url\":\"192.168.50.124\",\"port\":4333},"
+    "{\"name\":\"hcukPOOL BCH\",\"url\":\"192.168.50.124\",\"port\":4343},"
+    "{\"name\":\"hcukPOOL DGB\",\"url\":\"192.168.50.124\",\"port\":4353},"
+    "{\"name\":\"Rabid z0\",\"url\":\"z0.rabidmining.com\",\"port\":23333},"
+    "{},{},{},{}]";
+
+static String loadPresetsJson(bool &custom)
+{
+  String saved;
+  Preferences p;
+  if (p.begin("hcuk_b6", true)) { saved = p.getString("presets", ""); p.end(); }
+  custom = false;
+  if (saved.length() && saved[0] == '[')
+  {
+    DynamicJsonDocument chk(4096);
+    if (!deserializeJson(chk, saved) && chk.is<JsonArray>() && chk.as<JsonArray>().size() == 8) custom = true;
+  }
+  return custom ? saved : String(HCUK_PRESETS_DEFAULT);
+}
+
+static void sendPresets(WebServer &s)
+{
+  bool custom = false;
+  String arr = loadPresetsJson(custom);
+  DynamicJsonDocument in(4096);
+  deserializeJson(in, arr);
+  String out = String("{\"custom\":") + (custom ? "true" : "false") + ",\"presets\":[";
+  int i = 0;
+  for (JsonObjectConst pp : in.as<JsonArrayConst>())
+  {
+    const char *url = pp["url"] | "";
+    if (i++) out += ',';
+    out += "{\"empty\":";
+    out += url[0] ? "false" : "true";
+    out += ",\"name\":\"";
+    appendJsonEscaped(out, pp["name"] | "");
+    out += "\",\"url\":\"";
+    appendJsonEscaped(out, url);
+    out += "\",\"port\":";
+    out += String((int)(pp["port"] | 0));
+    out += '}';
+  }
+  out += "]}";
+  sendJson(s, 200, out);
+}
+
+static void handlePresetsGet(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  sendPresets(s);
+}
+
+static void handlePresetsPost(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { sendJson(s, 403, F("{\"ok\":false,\"message\":\"Forbidden\"}")); return; }
+  DynamicJsonDocument d(6144);
+  if (deserializeJson(d, s.arg("plain")) || !d.is<JsonObject>()) { sendJson(s, 400, F("{\"ok\":false,\"message\":\"Invalid JSON\"}")); return; }
+  Preferences p;
+  if (d["reset"] | false)
+  {
+    if (p.begin("hcuk_b6", false)) { p.remove("presets"); p.end(); }
+    sendPresets(s);
+    return;
+  }
+  JsonArrayConst in = d["presets"].as<JsonArrayConst>();
+  if (in.isNull() || in.size() != 8) { sendJson(s, 400, F("{\"ok\":false,\"message\":\"presets must be a list of 8\"}")); return; }
+  DynamicJsonDocument store(4096);
+  JsonArray out = store.to<JsonArray>();
+  for (JsonObjectConst pp : in)
+  {
+    JsonObject o = out.createNestedObject();
+    const char *url = pp["url"] | "";
+    if (!url[0]) continue;
+    const int port = pp["port"] | 0;
+    const char *nm = pp["name"] | "";
+    if (port < 1 || port > 65535 || strlen(url) > 96 || strlen(nm) > 32) { sendJson(s, 400, F("{\"ok\":false,\"message\":\"invalid preset\"}")); return; }
+    o["name"] = nm;
+    o["url"] = url;
+    o["port"] = port;
+  }
+  String txt;
+  serializeJson(store, txt);
+  if (txt.length() > 3000) { sendJson(s, 400, F("{\"ok\":false,\"message\":\"presets too large\"}")); return; }
+  if (!p.begin("hcuk_b6", false)) { sendJson(s, 500, F("{\"ok\":false,\"message\":\"flash error\"}")); return; }
+  p.putString("presets", txt);
+  p.end();
+  sendPresets(s);
+}
+
+// Custom web header logo (upload / hide / reset), stored in SPIFFS. Max 32 KB stored; the browser
+// scales larger pictures (up to 256 KB picked) down before upload.
+static const size_t HCUK_LOGO_MAX = 32 * 1024;
+static const char *HCUK_LOGO_PATH = "/hdrlogo.bin";
+static bool logoHidden()
+{
+  Preferences p;
+  uint16_t v = 0;
+  if (p.begin("hcuk_b6", true)) { v = p.getUShort("hdrhide", 0); p.end(); }
+  return v != 0;
+}
+static bool logoPresent()
+{
+  if (!SPIFFS.begin(false)) return false;
+  return SPIFFS.exists(HCUK_LOGO_PATH);
+}
+static String logoMimeStored()
+{
+  Preferences p;
+  String m = "image/png";
+  if (p.begin("hcuk_b6", true)) { m = p.getString("hdrmime", "image/png"); p.end(); }
+  return m;
+}
+
+static void handleLogoInfo(WebServer &s)
+{
+  String out = String("{\"custom\":") + (logoPresent() ? "true" : "false") + ",\"hidden\":";
+  out += logoHidden() ? "true" : "false";
+  out += ",\"maxBytes\":";
+  out += String((unsigned)HCUK_LOGO_MAX);
+  out += '}';
+  sendJson(s, 200, out);
+}
+
+static void handleLogoGet(WebServer &s)
+{
+  if (!logoPresent()) { s.send(404, "text/plain", "no custom logo"); return; }
+  File f = SPIFFS.open(HCUK_LOGO_PATH, "r");
+  if (!f) { s.send(404, "text/plain", "no custom logo"); return; }
+  s.sendHeader("Cache-Control", "no-cache");
+  s.streamFile(f, logoMimeStored());
+  f.close();
+}
+
+static const char *HCUK_LOGO_TMP = "/hdrlogo.tmp";
+static File s_logoFile;
+static size_t s_logoWritten = 0;
+static bool s_logoTooBig = false;
+static bool s_logoWriteErr = false;
+static uint8_t s_logoHead[12];
+static size_t s_logoHeadLen = 0;
+
+static const char *detectImageMime(const uint8_t *b, size_t n)
+{
+  if (n >= 8 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+  if (n >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return "image/jpeg";
+  if (n >= 12 && !memcmp(b, "RIFF", 4) && !memcmp(b + 8, "WEBP", 4)) return "image/webp";
+  if (n >= 6 && !memcmp(b, "GIF8", 4)) return "image/gif";
+  return nullptr;
+}
+
+// Streamed straight to SPIFFS (no 32 KB heap buffer), so uploads never eat into the mining heap.
+static void handleLogoUpload(WebServer &s)
+{
+  HTTPUpload &u = s.upload();
+  if (u.status == UPLOAD_FILE_START)
+  {
+    s_logoWritten = 0;
+    s_logoTooBig = false;
+    s_logoWriteErr = false;
+    s_logoHeadLen = 0;
+    if (s_logoFile) s_logoFile.close();
+    if (!SPIFFS.begin(true)) { s_logoWriteErr = true; return; }
+    s_logoFile = SPIFFS.open(HCUK_LOGO_TMP, "w");
+    if (!s_logoFile) s_logoWriteErr = true;
+  }
+  else if (u.status == UPLOAD_FILE_WRITE)
+  {
+    if (s_logoHeadLen < sizeof(s_logoHead))
+    {
+      const size_t n = std::min(sizeof(s_logoHead) - s_logoHeadLen, (size_t)u.currentSize);
+      memcpy(s_logoHead + s_logoHeadLen, u.buf, n);
+      s_logoHeadLen += n;
+    }
+    if (s_logoWritten + u.currentSize > HCUK_LOGO_MAX) { s_logoTooBig = true; return; }
+    if (s_logoFile && !s_logoTooBig)
+    {
+      if (s_logoFile.write(u.buf, u.currentSize) != u.currentSize) s_logoWriteErr = true;
+    }
+    s_logoWritten += u.currentSize;
+  }
+  else if (u.status == UPLOAD_FILE_END || u.status == UPLOAD_FILE_ABORTED)
+  {
+    if (s_logoFile) s_logoFile.close();
+  }
+}
+
+static void discardLogoTmp()
+{
+  if (s_logoFile) s_logoFile.close();
+  if (SPIFFS.begin(false)) SPIFFS.remove(HCUK_LOGO_TMP);
+}
+
+static void handleLogoUploadDone(WebServer &s)
+{
+  if (s_logoFile) s_logoFile.close();
+  if (!hcukAuth(s)) { discardLogoTmp(); return; }
+  if (!hcukSameOrigin(s)) { discardLogoTmp(); sendJson(s, 403, F("{\"ok\":false,\"message\":\"Forbidden\"}")); return; }
+  if (s_logoTooBig || s_logoWritten == 0)
+  {
+    discardLogoTmp();
+    sendJson(s, 400, F("{\"ok\":false,\"message\":\"Logo must be an image up to 32 KB after scaling.\"}"));
+    return;
+  }
+  const char *mime = detectImageMime(s_logoHead, s_logoHeadLen);
+  if (!mime) { discardLogoTmp(); sendJson(s, 400, F("{\"ok\":false,\"message\":\"Not a PNG, JPEG, WebP or GIF image.\"}")); return; }
+  if (s_logoWriteErr) { discardLogoTmp(); sendJson(s, 500, F("{\"ok\":false,\"message\":\"Logo write incomplete (storage full?)\"}")); return; }
+  SPIFFS.remove(HCUK_LOGO_PATH);
+  if (!SPIFFS.rename(HCUK_LOGO_TMP, HCUK_LOGO_PATH)) { discardLogoTmp(); sendJson(s, 500, F("{\"ok\":false,\"message\":\"Could not store logo\"}")); return; }
+  Preferences p;
+  if (p.begin("hcuk_b6", false)) { p.putString("hdrmime", mime); p.end(); }
+  handleLogoInfo(s);
+}
+
+static void handleLogoReset(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { sendJson(s, 403, F("{\"ok\":false}")); return; }
+  if (SPIFFS.begin(false)) SPIFFS.remove(HCUK_LOGO_PATH);
+  handleLogoInfo(s);
+}
+
+static void handleLogoHide(WebServer &s)
+{
+  if (!hcukAuth(s)) return;
+  if (!hcukSameOrigin(s)) { sendJson(s, 403, F("{\"ok\":false}")); return; }
+  const bool on = s.hasArg("on") ? s.arg("on").toInt() != 0 : true;
+  Preferences p;
+  if (p.begin("hcuk_b6", false)) { p.putUShort("hdrhide", on ? 1 : 0); p.end(); }
+  handleLogoInfo(s);
 }
 
 // -------------------------------------------------- Unified Hostname / mDNS --
@@ -449,6 +729,22 @@ void hcukBestSharesTick()
 {
   const uint32_t nowMs = millis();
 
+  // beta.6: Auto Restart every N hours of uptime (off by default). Uses the scheduled clean reboot,
+  // which saves best shares, the daily ring and stats before ESP.restart().
+  {
+    static uint32_t s_arLastCheck = 0;
+    if (nowMs - s_arLastCheck >= 30000UL)
+    {
+      s_arLastCheck = nowMs;
+      const uint16_t arh = autoRestartHours();
+      if (s_rebootAt == 0 && autoRestartDue(arh, esp_timer_get_time() / 1000000LL))
+      {
+        log_w("hcukOS Auto Restart: %u h of uptime reached; saving best shares and restarting", (unsigned)arh);
+        scheduleReboot(500, true);
+      }
+    }
+  }
+
   // Execute any scheduled clean reboot after HTTP response has flushed
   if (s_rebootAt != 0 && (int32_t)(nowMs - s_rebootAt) >= 0)
   {
@@ -558,7 +854,7 @@ static bool hcukSameOrigin(WebServer &s)
   return true;
 }
 
-static void sendJson(WebServer &s, int code, const String &json, bool cors = false)
+static void sendJson(WebServer &s, int code, const String &json, bool cors)
 {
   if (cors) s.sendHeader("Access-Control-Allow-Origin", "*");
   s.sendHeader("Cache-Control", "no-store");
@@ -795,6 +1091,8 @@ static void handleConfigGet(WebServer &s)
   d["timezone"] = c.Timezone;
   d["currency"] = c.Currency;
   d["save_stats"] = c.saveStats;
+  d["auto_restart_hours"] = autoRestartHours(); // beta.6 (0 = off)
+  d["auto_restart_max"] = HCUK_AUTORESTART_MAX_H;
   const esp_partition_t *slot = esp_ota_get_next_update_partition(nullptr);
   d["has_ota"] = (slot != nullptr);
   d["ota_slot_kb"] = slot ? (uint32_t)(slot->size / 1024) : 0;
@@ -876,6 +1174,12 @@ static void handleConfigPost(WebServer &s)
   if (d.containsKey("timezone")) next.Timezone = constrain(d["timezone"].as<int>(), -12, 14);
   if (const char *v = d["currency"].as<const char *>()) next.Currency = currencyFor(v).code;
   if (d.containsKey("save_stats")) next.saveStats = d["save_stats"].as<bool>();
+  if (d.containsKey("auto_restart_hours"))
+  {
+    const int h = d["auto_restart_hours"].as<int>();
+    if (h < 0 || h > HCUK_AUTORESTART_MAX_H) { sendJson(s, 400, F("{\"ok\":false,\"message\":\"Auto Restart hours must be 0 (off) to 5000.\"}")); return; }
+    if (!setAutoRestartHours(h)) { sendJson(s, 500, F("{\"ok\":false,\"message\":\"Could not save Auto Restart.\"}")); return; }
+  }
   if (const char *v = d["web_password"].as<const char *>())
   {
     if (*v && strlen(v) <= 63) next.WebPassword = v;
@@ -998,6 +1302,14 @@ static void handleBackup(WebServer &s)
   d[JSON_SPIFFS_KEY_MQTTUSER] = c.MqttUser;
   d[JSON_SPIFFS_KEY_MQTTPASS] = c.MqttPass;
   d[JSON_SPIFFS_KEY_MQTTTOPIC] = c.MqttTopic;
+  // beta.6: Auto Restart, pool presets and header-logo hide flag travel with the backup
+  d["auto_restart_hours"] = autoRestartHours();
+  {
+    bool custom = false;
+    String pj = loadPresetsJson(custom);
+    if (custom) d["hc_presets"] = serialized(pj);
+  }
+  d["header_logo_hidden"] = logoHidden();
   String out;
   serializeJsonPretty(d, out);
   s.sendHeader("Content-Disposition", "attachment; filename=\"hcukos-cyd-settings.json\"");
@@ -1073,6 +1385,23 @@ static String applyBackupJson(const String &body, bool &restart)
   if (const char *v = d[JSON_SPIFFS_KEY_MQTTUSER].as<const char *>()) next.MqttUser = String(v).substring(0, 64);
   if (const char *v = d[JSON_SPIFFS_KEY_MQTTPASS].as<const char *>()) next.MqttPass = String(v).substring(0, 64);
   if (const char *v = d[JSON_SPIFFS_KEY_MQTTTOPIC].as<const char *>()) next.MqttTopic = String(v).substring(0, 64);
+  if (d.containsKey("auto_restart_hours"))
+  {
+    const int h = d["auto_restart_hours"].as<int>();
+    if (h >= 0 && h <= HCUK_AUTORESTART_MAX_H) setAutoRestartHours(h);
+  }
+  if (d["hc_presets"].is<JsonArrayConst>() && d["hc_presets"].as<JsonArrayConst>().size() == 8)
+  {
+    String pj;
+    serializeJson(d["hc_presets"], pj);
+    Preferences p;
+    if (pj.length() <= 3000 && p.begin("hcuk_b6", false)) { p.putString("presets", pj); p.end(); }
+  }
+  if (d.containsKey("header_logo_hidden"))
+  {
+    Preferences p;
+    if (p.begin("hcuk_b6", false)) { p.putUShort("hdrhide", d["header_logo_hidden"].as<bool>() ? 1 : 0); p.end(); }
+  }
   if (next.PoolAddress.isEmpty())
     return "The backup has an empty primary pool URL. Nothing was changed.";
   if (!nvMem.saveConfig(&next))
@@ -1329,6 +1658,13 @@ void hcukRegisterRoutes(WebServer &server)
   server.on("/api/swarm-mdns", HTTP_GET, [&server]() { handleSwarmMdns(server); });
   server.on("/api/lcd-alert-preview", HTTP_POST, [&server]() { handleLcdAlertPreview(server); });
   server.on("/api/lcd-alert-dismiss", HTTP_POST, [&server]() { handleLcdAlertDismiss(server); });
+  server.on("/api/presets", HTTP_GET, [&server]() { handlePresetsGet(server); });
+  server.on("/api/presets", HTTP_POST, [&server]() { handlePresetsPost(server); });
+  server.on("/api/logo", HTTP_GET, [&server]() { handleLogoInfo(server); });
+  server.on("/api/logo/header", HTTP_GET, [&server]() { handleLogoGet(server); });
+  server.on("/api/logo/header", HTTP_POST, [&server]() { handleLogoUploadDone(server); }, [&server]() { handleLogoUpload(server); });
+  server.on("/api/logo/header/reset", HTTP_POST, [&server]() { handleLogoReset(server); });
+  server.on("/api/logo/header/hide", HTTP_POST, [&server]() { handleLogoHide(server); });
   server.on("/update", HTTP_POST, [&server]() { handleUpdateDone(server); }, [&server]() { handleUpdateUpload(server); });
 }
 

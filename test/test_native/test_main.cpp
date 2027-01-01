@@ -507,7 +507,7 @@ static void test_hcukos_stratum_user_agent()
   client.toRead.push_back("{\"id\":1,\"result\":[[[\"mining.notify\",\"deadbeef\"]],\"01020304\",4],\"error\":null}");
   mining_subscribe sub = init_mining_subscribe();
   TEST_ASSERT_TRUE(tx_mining_subscribe(client, sub));
-  TEST_ASSERT_NOT_NULL_MESSAGE(strstr(client.sent.c_str(), "\"hcukOS/0.1.0-beta.5 (CYD)\""), client.sent.c_str());
+  TEST_ASSERT_NOT_NULL_MESSAGE(strstr(client.sent.c_str(), "\"hcukOS/0.1.0-beta.6 (CYD)\""), client.sent.c_str());
   TEST_ASSERT_NULL_MESSAGE(strstr(client.sent.c_str(), "NerdMinerV2"), client.sent.c_str());
 }
 
@@ -675,6 +675,11 @@ static void test_hcukos_semver_compare()
   TEST_ASSERT_GREATER_THAN(0, hcukCompareSemver("v0.1.0-rc.1", "v0.1.0-beta.9"));
   TEST_ASSERT_GREATER_THAN(0, hcukCompareSemver("v0.1.0", "v0.1.0-beta.4"));
   TEST_ASSERT_LESS_THAN(0, hcukCompareSemver("v0.1.0-beta.3", "v0.1.0-beta.4"));
+  // dotted pre-release identifiers (rc6.1 style) compare numerically per part
+  TEST_ASSERT_GREATER_THAN(0, hcukCompareSemver("v2.1.0-rc6.1", "v2.1.0-rc6"));
+  TEST_ASSERT_GREATER_THAN(0, hcukCompareSemver("v2.1.0-rc7", "v2.1.0-rc6.1"));
+  TEST_ASSERT_GREATER_THAN(0, hcukCompareSemver("v2.1.0-rc8", "v2.1.0-rc7"));
+  TEST_ASSERT_EQUAL_INT(0, hcukCompareSemver("v0.1.0-beta.6", "0.1.0-beta.6"));
 }
 
 static void test_hcukos_beta4_config_round_trip()

@@ -24,7 +24,7 @@ a{color:var(--tl);text-decoration:none}
 header.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:12px 16px;background:var(--card);border:1px solid var(--bd);border-top:2px solid var(--or);border-radius:var(--r);box-shadow:var(--sh);margin-bottom:12px}
 @media(max-width:680px){header.top{grid-template-columns:1fr;text-align:center}header.top .hdr-l,header.top .hdr-r{justify-content:center;text-align:center}}
 .hdr-l{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hdr-c{display:flex;align-items:center;justify-content:center;gap:10px}.hdr-r{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px}
-.hdr-name{font-size:15px;font-weight:800;color:var(--tx);letter-spacing:-.2px}.hdr-ip{font-size:12px;font-weight:700;color:var(--tl);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.hdr-r.hc-name-pill{flex-direction:row;align-items:center;justify-content:flex-end;gap:7px;justify-self:end;padding:5px 13px;border-radius:999px;border:1px solid #D4AF37;background:rgba(212,175,55,.10);box-shadow:0 0 0 1px rgba(212,175,55,.18) inset}.hdr-r.hc-name-pill .hdr-ip{color:#D4AF37}.hdr-r.hc-name-pill .hdr-name{color:#D4AF37}.hdr-sep{color:#D4AF37;font-weight:800}.hdr-logo{max-height:36px;max-width:120px;object-fit:contain;border-radius:8px}.preset-tbl{width:100%;border-collapse:collapse;font-size:12.5px}.preset-tbl th{text-align:left;color:var(--mut);font-size:11px;padding:4px 6px;border-bottom:1px solid var(--bd)}.preset-tbl td{padding:4px 6px;border-bottom:1px solid var(--bd);vertical-align:middle}.preset-tbl input,.preset-tbl select{width:100%;min-width:70px;padding:4px 6px;font-size:12px}.preset-tbl td:last-child{white-space:normal;min-width:150px}.preset-tbl td:last-child .btn{margin:1px 2px 1px 0;padding:4px 8px}.preset-tbl select{width:auto;min-width:0}.hdr-name{font-size:15px;font-weight:800;color:var(--tx);letter-spacing:-.2px}.hdr-ip{font-size:12px;font-weight:700;color:var(--tl);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .seg{display:inline-flex;border:1px solid var(--bd);border-radius:9px;overflow:hidden;background:var(--bg2)}.seg button{border:0;background:transparent;color:var(--mut);padding:6px 11px;font:700 12px inherit;cursor:pointer}.seg button.on{background:rgba(247,147,26,.22);color:var(--tx)}
 .brand{display:flex;align-items:center;gap:11px}
 .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--or),#ef3b4d);display:grid;place-items:center;font-weight:900;color:#fff;font-size:18px;box-shadow:0 4px 14px rgba(247,147,26,.35)}
@@ -159,18 +159,20 @@ const HTML_BODY = `
   <header class="top">
     <div class="hdr-l">
       <span class="pill" id="pLive"><span class="dot" id="liveDot"></span><span id="liveTxt">Connecting</span></span>
-      <span class="pill pu" id="pVer">v0.1.0-beta.5</span>
+      <span class="pill pu" id="pVer">v0.1.0-beta.6</span>
     </div>
     <div class="hdr-c">
-      <span class="logo">&#8383;</span>
+      <span class="logo" id="hdrLogoDef">&#8383;</span>
+      <img class="hdr-logo hide" id="hdrLogoImg" alt="Custom header logo">
       <div class="btitle">
         <span class="wm"><span class="wm-hc">hc</span><span class="wm-uk">uk</span><span class="wm-os">OS</span></span>
         <span class="pill tl" id="pBoard">--</span>
       </div>
     </div>
-    <div class="hdr-r">
-      <div class="hdr-name" id="hdrDev">CYD</div>
+    <div class="hdr-r hc-name-pill" id="hdrPill" title="Device IP and name">
       <div class="hdr-ip" id="hdrSub">--</div>
+      <span class="hdr-sep">&middot;</span>
+      <div class="hdr-name" id="hdrDev">CYD</div>
     </div>
   </header>
 
@@ -303,6 +305,14 @@ const HTML_BODY = `
           <a class="plink" href="https://pool.rabidmining.com/z0#mystats" target="_blank" rel="noopener noreferrer">Rabid z0 My Stats &#8599;</a>
         </div>
         <p class="hint" id="sv2Note" style="margin-bottom:0">Stratum V2: checking hardware RAM gate...</p>
+        <hr style="border:0;border-top:1px solid var(--bd);margin:12px 0">
+        <div class="ch"><span class="ct">Pool <b>Presets</b></span><span class="pill" id="presetState">8 slots</span></div>
+        <p class="hint" style="margin-top:0">A preset stores the pool name, host and port only, never your wallet or worker. Apply fills the chosen pool; nothing is saved until <b>Save Pool Settings</b>.</p>
+        <div style="overflow-x:auto;max-width:100%"><table class="preset-tbl" id="presetTbl"><thead><tr><th>#</th><th>Preset</th><th>Host</th><th>Port</th><th>Apply to</th><th></th></tr></thead><tbody id="presetBody"></tbody></table></div>
+        <div class="brow">
+          <button class="btn sec sm" type="button" onclick="savePresets()">Save Presets</button>
+          <button class="btn sec sm" type="button" onclick="resetPresets()">Reset presets to defaults</button>
+        </div>
       </div>
 
       <div class="brow">
@@ -572,6 +582,11 @@ const HTML_BODY = `
             <div><div class="tl">Save Mining Stats</div><div class="ts">Persist counters to NVS</div></div>
             <label class="sw"><input type="checkbox" id="cSaveStats"><span></span></label>
           </div>
+          <div class="fld">
+            <label for="cAutoRestart">Auto Restart every N hours (0 = off)</label>
+            <input type="number" id="cAutoRestart" min="0" max="5000" step="1" value="0">
+            <div class="hint" style="margin:2px 0 0">Off by default. Counts hours since the last boot; best shares are saved before the restart.</div>
+          </div>
           <div class="trow" id="sysLedRow">
             <div><div class="tl">Onboard Status LED</div><div class="ts">Turn onboard LED On/Off live</div></div>
             <label class="sw"><input type="checkbox" id="cSysLedEn"><span></span></label>
@@ -641,8 +656,20 @@ const HTML_BODY = `
         </div>
 
         <hr style="border:0;border-top:1px solid var(--bd);margin:14px 0">
+        <div class="ch"><span class="ct">Header <b>Logo</b></span><span class="pill" id="logoState">Default</span></div>
+        <p class="hint" style="margin-top:0">Replace the small logo left of the hcukOS wordmark with your own picture (PNG, JPEG, WebP or GIF, up to 256 KB; larger pictures are scaled down to fit 32 KB on the miner). Included in Settings Backup.</p>
+        <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp,image/gif">
+        <div class="trow" style="margin-top:8px">
+          <div><div class="tl">Hide header logo</div><div class="ts">Hides the logo picture only; the hcukOS wordmark stays</div></div>
+          <label class="sw"><input type="checkbox" id="cLogoHide" onchange="hideLogo(this.checked)"><span></span></label>
+        </div>
+        <div class="brow">
+          <button class="btn sec sm" type="button" onclick="uploadLogo()">Upload Logo</button>
+          <button class="btn sec sm" type="button" onclick="resetLogo()">Reset to default</button>
+        </div>
+        <hr style="border:0;border-top:1px solid var(--bd);margin:14px 0">
         <div class="ch"><span class="ct">Settings <b>Backup &amp; Restore</b></span></div>
-        <p class="hint" style="margin-top:0">Export all miner settings (plus Swarm IPs &amp; Celebration choices) as JSON, or restore a saved backup cleanly.</p>
+        <p class="hint" style="margin-top:0">Export all miner settings (plus Swarm IPs, Celebration choices, Auto Restart, pool presets and the custom header logo) as JSON, or restore a saved backup cleanly.</p>
         <div class="brow">
           <button class="btn pu" onclick="downloadBackup()">Download Backup JSON</button>
         </div>
@@ -678,7 +705,7 @@ const HTML_BODY = `
         <div class="ch"><span class="ct">OTA Firmware <b>Update</b> &amp; Power</span><span class="pill gn" id="otaPill">Dual-OTA</span></div>
         <div style="padding:10px 12px;border-radius:10px;background:var(--card2);border:1px solid var(--bd);margin-bottom:11px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <div><div class="tl">GitHub Update Checker</div><div class="ts" id="updCur">Installed: hcukOS v0.1.0-beta.5</div></div>
+            <div><div class="tl">GitHub Update Checker</div><div class="ts" id="updCur">Installed: hcukOS v0.1.0-beta.6</div></div>
             <div style="display:flex;align-items:center;gap:10px">
               <label style="font-size:11.5px;color:var(--mut);display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" class="chk" id="cIncPre" checked> Pre-releases</label>
               <button class="btn sec sm" type="button" id="btnChkUpd" onclick="checkUpdates()">Check for Updates</button>
@@ -931,10 +958,10 @@ function renderStatus(d) {
   document.title = devName + " | " + kh.toFixed(1) + " kH/s";
 
   el("pBoard").textContent = d.board || "ESP32";
-  el("pVer").textContent = d.hcukos || "v0.1.0-beta.5";
+  el("pVer").textContent = d.hcukos || "v0.1.0-beta.6";
   const ipStr = (d.wifi && d.wifi.ip) || "";
   el("hdrSub").textContent = ipStr || (d.hostname ? (d.hostname + ".local") : "--");
-  if (el("updCur")) el("updCur").textContent = "Installed: hcukOS " + (d.hcukos || "v0.1.0-beta.5") + " (" + (d.board || "ESP32") + ")";
+  if (el("updCur")) el("updCur").textContent = "Installed: hcukOS " + (d.hcukos || "v0.1.0-beta.6") + " (" + (d.board || "ESP32") + ")";
   if (ipStr && el("swSub") && !el("swSub").value) { const pts = ipStr.split("."); if (pts.length === 4) el("swSub").value = pts.slice(0, 3).join("."); }
   el("abInfo").textContent = (d.board || "ESP32") + " · " + (d.hcukos || "");
 
@@ -1203,6 +1230,8 @@ async function loadConfig(interactive) {
     el("cTz").value = CFG.timezone || 0;
     el("cCur").value = (CFG.currency || "usd").toLowerCase();
     el("cSaveStats").checked = !!CFG.save_stats;
+    loadPresets();
+    if (el("cAutoRestart")) el("cAutoRestart").value = String(CFG.auto_restart_hours || 0);
     el("cSysLedEn").checked = CFG.led_enabled !== false;
     el("cShowPwBanner").checked = !CFG.hide_def_pw_banner;
     if (CFG.has_ota) el("otaPill").textContent = "Dual-OTA (" + CFG.ota_slot_kb + " KB)";
@@ -1276,6 +1305,7 @@ function saveGeneral() {
     timezone: Number(el("cTz").value) || 0,
     currency: el("cCur").value,
     save_stats: el("cSaveStats").checked,
+    auto_restart_hours: Math.max(0, Math.min(5000, Math.floor(Number(el("cAutoRestart").value) || 0))),
     led_enabled: el("cSysLedEn").checked,
     hide_def_pw_banner: !el("cShowPwBanner").checked,
     low_overhead: el("cLowOverhead") ? el("cLowOverhead").checked : false
@@ -1387,7 +1417,7 @@ async function checkUpdates() {
   const out = el("updRes"), btn = el("btnChkUpd");
   if (!out) return;
   const repo = (S && S.github_repo) || (CFG && CFG.github_repo) || "tadets-hash/hcukOS-CYD";
-  const curVer = (S && S.hcukos) || "v0.1.0-beta.5";
+  const curVer = (S && S.hcukos) || "v0.1.0-beta.6";
   const incPre = el("cIncPre") ? el("cIncPre").checked : true;
   if (btn) btn.disabled = true;
   out.textContent = "Checking GitHub (" + repo + ")...";
@@ -1557,6 +1587,122 @@ async function pollSwarm() {
   }).join("");
 }
 
+
+// ---- beta.6: pool presets + header logo ----
+let PRESETS = [];
+async function loadPresets() {
+  try {
+    const j = await (await fetch("/api/presets", { credentials: "same-origin", cache: "no-store" })).json();
+    PRESETS = (j.presets || []).map(p => ({ name: p.name || "", url: p.url || "", port: p.port || 0, empty: !!p.empty }));
+    while (PRESETS.length < 8) PRESETS.push({ name: "", url: "", port: 0, empty: true });
+    if (el("presetState")) el("presetState").textContent = j.custom ? "Custom" : "Defaults";
+    renderPresets();
+  } catch (e) { /* ignore */ }
+}
+function renderPresets() {
+  const b = el("presetBody"); if (!b) return;
+  b.innerHTML = PRESETS.map((p, i) => "<tr><td>" + (i + 1) + "</td>" +
+    "<td><input type='text' maxlength='32' id='psN" + i + "' value=\"" + esc(p.name) + "\" placeholder='name'></td>" +
+    "<td><input type='text' maxlength='96' id='psU" + i + "' value=\"" + esc(p.url) + "\" placeholder='host'></td>" +
+    "<td><input type='number' min='1' max='65535' id='psP" + i + "' value='" + (p.port || "") + "' placeholder='port'></td>" +
+    "<td><select id='psT" + i + "'><option value='p'>Primary</option><option value='b'>Backup</option></select></td>" +
+    "<td style='white-space:nowrap'>" + (p.empty ? "" : "<button class='btn sec sm' type='button' onclick='applyPreset(" + i + ")'>Apply</button> ") +
+    "<button class='btn sec sm' type='button' onclick='savePoolAsPreset(" + i + ")' title='Save the chosen pool (not its wallet / worker) into this preset'>Save pool here</button> " +
+    (p.empty ? "" : "<button class='btn bad sm' type='button' onclick='deletePreset(" + i + ")'>Delete</button>") + "</td></tr>").join("");
+}
+function collectPresets() {
+  return PRESETS.map((p, i) => ({ name: el("psN" + i).value.trim(), url: el("psU" + i).value.trim(), port: Number(el("psP" + i).value) || 0 }));
+}
+async function postPresets(body) {
+  const r = await fetch("/api/presets", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || ("HTTP " + r.status + (r.status === 401 ? " (sign in first)" : "")));
+  PRESETS = (j.presets || []).map(p => ({ name: p.name || "", url: p.url || "", port: p.port || 0, empty: !!p.empty }));
+  if (el("presetState")) el("presetState").textContent = j.custom ? "Custom" : "Defaults";
+  renderPresets();
+}
+async function savePresets() {
+  try { await postPresets({ presets: collectPresets() }); toast("Presets saved"); } catch (e) { toast("Presets: " + e.message, true); }
+}
+async function resetPresets() {
+  try { await postPresets({ reset: true }); toast("Presets reset to defaults"); } catch (e) { toast("Presets: " + e.message, true); }
+}
+function applyPreset(i) {
+  const p = collectPresets()[i];
+  if (!p.url) return;
+  const bak = el("psT" + i).value === "b";
+  el(bak ? "cBUrl" : "cPUrl").value = p.url;
+  el(bak ? "cBPort" : "cPPort").value = p.port;
+  if (bak) el("cBackupEn").checked = true;
+  toast((bak ? "Backup" : "Primary") + " filled with " + (p.name || p.url) + ". Your wallet.worker is unchanged. Press Save Pool Settings.");
+}
+async function savePoolAsPreset(i) {
+  const bak = el("psT" + i).value === "b";
+  const list = collectPresets();
+  list[i] = { name: list[i].name || (bak ? "Backup pool" : "Primary pool"), url: el(bak ? "cBUrl" : "cPUrl").value.trim(), port: Number(el(bak ? "cBPort" : "cPPort").value) || 0 };
+  if (!list[i].url) { toast("That pool has no host to save", true); return; }
+  try { await postPresets({ presets: list }); toast("Preset " + (i + 1) + " saved"); } catch (e) { toast("Presets: " + e.message, true); }
+}
+async function deletePreset(i) {
+  const list = collectPresets(); list[i] = { name: "", url: "", port: 0 };
+  try { await postPresets({ presets: list }); toast("Preset " + (i + 1) + " deleted"); } catch (e) { toast("Presets: " + e.message, true); }
+}
+
+async function loadLogo() {
+  try {
+    const j = await (await fetch("/api/logo", { cache: "no-store" })).json();
+    const img = el("hdrLogoImg"), def = el("hdrLogoDef");
+    if (img && def) {
+      if (j.hidden) { img.classList.add("hide"); def.classList.add("hide"); }
+      else if (j.custom) { img.src = "/api/logo/header?t=" + Date.now(); img.classList.remove("hide"); def.classList.add("hide"); }
+      else { img.classList.add("hide"); def.classList.remove("hide"); }
+    }
+    if (el("cLogoHide")) el("cLogoHide").checked = !!j.hidden;
+    if (el("logoState")) el("logoState").textContent = j.hidden ? "Hidden" : (j.custom ? "Custom" : "Default");
+  } catch (e) { /* ignore */ }
+}
+async function shrinkLogo(file) {
+  if (file.size <= 32 * 1024) return file;
+  const bmp = await createImageBitmap(file);
+  let scale = Math.min(1, 480 / Math.max(bmp.width, bmp.height));
+  for (let k = 0; k < 8; k++) {
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * scale)); c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, "image/png"));
+    if (blob && blob.size <= 32 * 1024) return blob;
+    scale *= 0.75;
+  }
+  throw new Error("Could not scale the logo under 32 KB");
+}
+async function uploadLogo() {
+  const f = el("logoFile").files[0];
+  if (!f) { toast("Choose a logo image first", true); return; }
+  if (f.size > 256 * 1024) { toast("Logo must be 256 KB or smaller", true); return; }
+  try {
+    const blob = await shrinkLogo(f);
+    const fd = new FormData(); fd.append("logo", blob, "logo");
+    const r = await fetch("/api/logo/header", { method: "POST", credentials: "same-origin", body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.message || ("HTTP " + r.status));
+    toast("Header logo updated"); loadLogo();
+  } catch (e) { toast("Logo upload failed: " + e.message, true); }
+}
+async function resetLogo() {
+  try {
+    const r = await fetch("/api/logo/header/reset", { method: "POST", credentials: "same-origin" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    toast("Header logo reset to default"); loadLogo();
+  } catch (e) { toast("Logo reset failed: " + e.message, true); }
+}
+async function hideLogo(on) {
+  try {
+    const r = await fetch("/api/logo/header/hide?on=" + (on ? 1 : 0), { method: "POST", credentials: "same-origin" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    loadLogo();
+  } catch (e) { toast("Could not change header logo visibility: " + e.message, true); }
+}
+
 // ---- BACKUP / RESTORE / COFFEE / OTA / POWER ----
 async function downloadBackup() {
   try {
@@ -1566,6 +1712,14 @@ async function downloadBackup() {
     const sw = getSwarm();
     if (sw.length) obj.hcukos_swarm = sw;
     obj.hcukos_celebrations = getCel();
+    try {
+      const li = await (await fetch("/api/logo", { cache: "no-store" })).json();
+      if (li.custom) {
+        const lb = await (await fetch("/api/logo/header?t=" + Date.now(), { cache: "no-store" })).blob();
+        const du = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(lb); });
+        obj.headerLogo = { mime: lb.type || du.slice(5, du.indexOf(";")), data: du.slice(du.indexOf(",") + 1) };
+      }
+    } catch (e) { /* logo not readable: back up settings anyway */ }
     const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1583,11 +1737,25 @@ async function restoreBackup() {
     const parsed = JSON.parse(txt);
     if (Array.isArray(parsed.hcukos_swarm)) setSwarm(parsed.hcukos_swarm);
     if (parsed.hcukos_celebrations) { localStorage.setItem(CEL_KEY, JSON.stringify(parsed.hcukos_celebrations)); initCelUi(); }
+    // beta.6: the logo travels in the backup but is uploaded separately (restore body limit)
+    const lg = parsed.headerLogo;
+    delete parsed.headerLogo;
     const fd = new FormData();
-    fd.append("backup", f, f.name);
+    fd.append("backup", new Blob([JSON.stringify(parsed)], { type: "application/json" }), f.name);
     const r = await fetch("/api/restore", { method: "POST", credentials: "same-origin", body: fd });
     const msg = await r.text();
     if (!r.ok) throw new Error(msg || ("HTTP " + r.status));
+    if (lg && lg.data) {
+      try {
+        const bin = atob(lg.data); const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        const lfd = new FormData(); lfd.append("logo", new Blob([arr], { type: lg.mime || "image/png" }), "logo");
+        const lr = await fetch("/api/logo/header", { method: "POST", credentials: "same-origin", body: lfd });
+        if (!lr.ok) toast("Settings restored, but the header logo could not be restored", true);
+      } catch (e) { toast("Settings restored, but the header logo could not be restored", true); }
+    }
+    loadLogo();
+    loadPresets();
     toast(msg);
     if (msg.toLowerCase().includes("restart")) setTimeout(() => location.reload(), 3500);
     else { loadConfig(false); pollStatus(); }
@@ -1643,6 +1811,7 @@ async function askPower(kind) {
 
 // ---- INIT ----
 initCelUi();
+loadLogo();
 const initHash = (location.hash || "").replace("#", "");
 if (["dash", "pools", "best", "swarm", "disp", "sys"].includes(initHash)) switchTab(initHash);
 loadHistory();
